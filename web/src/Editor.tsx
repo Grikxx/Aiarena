@@ -110,7 +110,7 @@ function DefenceForm({
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const pending = useRef<{ key: string; signature: string } | null>(null)
-  const exhausted = arena.quota.used >= arena.quota.limit
+  const exhausted = arena.quota.limit !== null && arena.quota.used >= arena.quota.limit
   let policy: Policy | undefined
   let policyError = ''
   try {
@@ -425,7 +425,12 @@ function DefenceForm({
                 {listed && canList ? 'Listed' : 'Private'}
               </span>
               <span>
-                {arena.quota.limit - arena.quota.used} of {arena.quota.limit} runs left today
+                {arena.quota.limit === null
+                  ? 'Unlimited attempts · Admin'
+                  : Math.max(0, arena.quota.limit - arena.quota.used) +
+                    ' of ' +
+                    arena.quota.limit +
+                    ' runs left today'}
               </span>
             </div>
           </section>

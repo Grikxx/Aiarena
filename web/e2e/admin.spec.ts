@@ -229,3 +229,59 @@ test('Gemini free tier offers approved IDs, drops prices and keeps the saved key
   await expect(defender).toHaveValue('gemini-2.5-flash-lite')
   await expect(form.getByLabel('Gemini API key')).toHaveValue('')
 })
+
+test('administrator edits attempts and limits a model to a chosen player', async ({ page }) => {
+  const data = await setup(page)
+  const player = {
+    id: randomUUID(),
+    username: 'player_with_long_name_123456',
+    used: 5,
+    remaining: 25,
+    plays: 7,
+    created_at: new Date().toISOString(),
+    last_play: null,
+    is_admin: false,
+  }
+  await page.route('**/api/admin/players?*', (route) =>
+    route.fulfill({
+      json: { day: '2026-12-21', players: [player], total: 1, found: 1, daily_quota: 30 },
+    }),
+  )
+  await page.route('**/changes', (route) => route.fulfill({ json: [] }))
+  await page.route('**/attempts', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      day: '2026-12-21',
+      expected: 25,
+      remaining: 24,
+    })
+    player.remaining = 24
+    return route.fulfill({ json: { remaining: 24 } })
+  })
+  await page.getByRole('link', { name: 'Players' }).click()
+  await page.getByRole('button', { name: /Edit attempts for/ }).click()
+  await page.setViewportSize({ width: 320, height: 780 })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(0)
+  await page.getByRole('button', { name: 'Subtract one' }).click()
+  await page.getByRole('button', { name: 'Save attempts' }).click()
+  await expect(page.getByText('24 left', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Models' }).click()
+  await page.getByRole('switch', { name: 'Enable Ollama' }).check()
+  await page.getByLabel('Defender model ID').fill('small:1b')
+  await page.getByRole('button', { name: /Share with specific players/ }).click()
+  await page.getByRole('checkbox', { name: player.username }).check()
+  await expect(page.getByRole('button', { name: 'Remove ' + player.username })).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(0)
+  await page.route('**/api/admin/providers/local', (route) => {
+    const { options } = route.request().postDataJSON()
+    expect(options.shared_with).toEqual([player.username])
+    expect(options.share).toBe(false)
+    data.services.local = { ...data.services.local, ...options, revision: 1 }
+    return route.fulfill({ status: 204 })
+  })
+  await page.getByRole('button', { name: 'Save provider' }).click()
+  await expect(page.getByText('1 selected')).toBeVisible()
+})

@@ -1,5 +1,6 @@
 import { History, LogOut, Settings, Shield, Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Players } from './Players'
 import { Admin } from './Admin'
 import { Editor } from './Editor'
 import { MatchView } from './MatchView'
@@ -61,7 +62,11 @@ export function Workspace({ user, logout }: { user: Account; logout: () => void 
         {view === 'admin' && !user.is_admin ? (
           <Problem message="Administrator access required. Sign in with an approved account." />
         ) : view === 'admin' ? (
-          <Admin />
+          id === 'players' ? (
+            <Players />
+          ) : (
+            <Admin />
+          )
         ) : view === 'leaderboard' ? (
           <Leaderboard />
         ) : view === 'replays' ? (

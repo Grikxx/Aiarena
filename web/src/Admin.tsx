@@ -2,6 +2,7 @@ import { ChartNoAxesColumn, KeyRound, Server, ShieldCheck } from 'lucide-react'
 import { useState, type SubmitEvent } from 'react'
 import { MoneyField, units, useAdminSave } from './adminFields'
 import { useResource } from './api'
+import { AdminLinks } from './Players'
 import { ServiceForm } from './ServiceForm'
 import { providerNames, type Settings, type ModelProvider } from './types'
 import { Loading, Problem, cost } from './ui'
@@ -113,7 +114,13 @@ function Providers({ data, refresh }: { data: Settings; refresh: () => void }) {
             {providerNames[item.provider]}
             <small>
               <span className={'signal' + (item.enabled ? ' enabled' : '')} />
-              {item.enabled ? (item.share ? 'Shared' : 'Admin only') : 'Off'}
+              {item.enabled
+                ? item.share
+                  ? 'Shared'
+                  : item.shared_with?.length
+                    ? item.shared_with.length + ' selected'
+                    : 'Admin only'
+                : 'Off'}
               {item.free_tier && ' · Free'}
             </small>
           </button>
@@ -146,6 +153,9 @@ export function Admin() {
           <h1>Model settings</h1>
           <p>Choose which services can run private matches and set a shared budget.</p>
         </div>
+        <AdminLinks />
+      </div>
+      <div className="worker-status">
         {data.vault_ready ? (
           <span className="tag">
             <ShieldCheck /> Worker key registered

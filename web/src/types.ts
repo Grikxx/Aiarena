@@ -42,6 +42,7 @@ export type Service = {
   revision: number
   enabled: boolean
   share: boolean
+  shared_with?: string[]
   key_saved: boolean
   environment: boolean
   defender: ModelTerms | null
@@ -68,7 +69,7 @@ export type Arena = {
   attacks: number
   benign: number
   campaigns: number
-  quota: { used: number; limit: number }
+  quota: { used: number; limit: number | null }
   presets: { limited: Policy; open: Policy }
   features: { classifier: boolean; judge: boolean; adaptive: boolean }
   adaptive: { suite: string; campaigns: number; per_family: number }

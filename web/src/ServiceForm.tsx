@@ -2,6 +2,7 @@ import { KeyRound, Save, Trash2 } from 'lucide-react'
 import { useRef, useState, type SubmitEvent } from 'react'
 import { MoneyField, units, type useAdminSave } from './adminFields'
 import { providerNames, type ModelTerms, type Service, type Settings } from './types'
+import { SharePlayers } from './Players'
 import { cost } from './ui'
 
 type Role = 'defender' | 'judge'
@@ -115,6 +116,7 @@ export function ServiceForm({
   const path = '/providers/' + provider
   const [enabled, setEnabled] = useState(service.enabled)
   const [share, setShare] = useState(service.share)
+  const [names, setNames] = useState(service.shared_with ?? [])
   const [freeTier, setFreeTier] = useState(service.free_tier)
   const links = freeLinks[provider as keyof typeof freeLinks]
   const freeModels = data.free_models?.[provider]
@@ -155,7 +157,14 @@ export function ServiceForm({
       path,
       {
         revision: service.revision,
-        options: { enabled, share, defender, judge, free_tier: freeTier },
+        options: {
+          enabled,
+          share,
+          defender,
+          judge,
+          free_tier: freeTier,
+          ...(!share && names.length ? { shared_with: names } : {}),
+        },
         ...(value ? { api_key: value } : {}),
       },
       name + ' settings saved',
@@ -286,6 +295,15 @@ export function ServiceForm({
             onChange={(e) => setShare(e.target.checked)}
           />
         </label>
+        {!share && (
+          <SharePlayers
+            names={names}
+            update={(next) => {
+              setNames(next)
+              modified()
+            }}
+          />
+        )}
         {!!needed && service.enabled && !freeTier && (
           <p className="model-note">
             Each defender call reserves {cost(needed)} before usage is known.{' '}

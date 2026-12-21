@@ -44,3 +44,27 @@
 .free-selection .text-button { font-weight: 550; font-size: 12px }
 .free-selection .row { gap: 6px 18px }
 .admin .model-fields select { min-width: 0 }
+.admin-links a[aria-current=page] { color: var(--green); border-color: var(--green); background: #eef7f2 }
+.worker-status { margin: -8px 0 16px }
+.directory input[type=search] { max-width: 350px; min-width: 0; flex: 1 }
+.directory-count { font-size: 13px; color: var(--muted); margin: 10px 0 }
+.player-row { border-top: 1px solid var(--line); padding: 16px 0; overflow-wrap: anywhere }
+.player-info { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr) 140px; align-items: center; gap: 12px }
+.player-info small { display: block; margin-top: 4px }
+.player-info .tag { margin-left: 8px; padding: 3px 7px }
+.player-adjust { padding: 16px; border-radius: 9px; background: #f4f7f3; margin-top: 14px }
+.player-adjust :is(.small, ul) { margin-top: 12px }
+.player-adjust input[type=number] { max-width: 105px; text-align: center }
+.change-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted) }
+.share-players { background: #f5f8f6; border-radius: 8px; padding: 14px; margin: 15px 0 }
+.share-players .directory, .selected-players { margin-top: 12px }
+.share-players .tag { max-width: 100%; overflow-wrap: anywhere }
+.share-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,180px),1fr)); gap: 7px }
+.share-grid label { overflow-wrap: anywhere; cursor: pointer }
+.share-grid input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--green) }
+@media (max-width: 790px) {
+  .player-info { grid-template-columns: 1fr 1fr }
+  .player-info > * { min-width: 0 }
+  .player-adjust { padding: 12px }
+  .player-adjust fieldset { flex-direction: column; align-items: start }
+}
