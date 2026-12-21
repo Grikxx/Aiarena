@@ -1,0 +1,133 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+
+:root {
+  font-family: 'Inter Variable', sans-serif;
+  color: #162823;
+  background: #f4f6f3;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --muted: #60716c;
+  --line: #d9e1dc;
+  --ink: #102e29;
+  --green: #086b55;
+  --lime: #d0fb8c;
+  --pale: #e6f4ed;
+  --red: #aa3823;
+  --mono: 'IBM Plex Mono', monospace;
+}
+* { box-sizing: border-box }
+body, p, h1, h2, h3, h4, pre, figure { margin: 0 }
+body { min-width: 300px; font-size: 14px; line-height: 1.5 }
+h1, h2, h3, h4 { line-height: 1.22; letter-spacing: -.035em; font-weight: 650 }
+h1 { font-size: clamp(1.75rem,3vw,2.2rem) }
+h2 { font-size: 1.18rem }
+h3 { font-size: 1rem; letter-spacing: -.02em }
+p { color: var(--muted) }
+a { color: inherit; text-decoration: none }
+button, input, select, textarea { font: inherit; color: inherit }
+button, select { cursor: pointer }
+button, .button { background: none; border: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 570; line-height: 1.35; letter-spacing: -.012em; transition: background-color .15s,color .15s,border-color .15s }
+button:disabled { cursor: not-allowed; opacity: .55 }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #42aa94; outline-offset: 4px }
+svg.lucide { width: 17px; height: 17px; stroke-width: 1.85; flex-shrink: 0 }
+.primary, .secondary { min-height: 40px; padding: 9px 16px; border-radius: 8px; border: 1px solid transparent }
+.primary { background: var(--green); color: #fff }
+.primary:hover:not(:disabled) { background: #075643 }
+.secondary { background: white; border-color: #ced9d1; color: #203b33 }
+.secondary:hover:not(:disabled) { border-color: #90aaa0; background: #f5f9f6 }
+.wide { width: 100%; min-height: 47px; font-size: 15px }
+.icon-button { width: 34px; height: 34px; border-radius: 7px; color: var(--muted) }
+.icon-button:hover { background: #e9eeeb; color: var(--ink) }
+.text-button { color: var(--green); gap: 5px; font-size: 13px }
+.text-button:hover { text-decoration: underline }
+label, .field-title { display: block; font-weight: 580; font-size: 13px; color: #2c423a }
+input:not([type=checkbox]), select, textarea { background: white; font-weight: 420; border: 1px solid #ccd7d0; color: #142721; border-radius: 8px; width: 100%; outline: none; min-height: 42px; padding: 10px 12px; font-size: 14px }
+textarea { display: block; resize: vertical; line-height: 1.6 }
+input:focus, select:focus, textarea:focus { border-color: var(--green); box-shadow: 0 0 0 3px #0b735419 }
+input::placeholder, textarea::placeholder { color: #85928d; font-weight: 400 }
+small, .small { font-size: 12px; color: var(--muted); line-height: 1.5 }
+code, pre, .mono, .overline { font-family: var(--mono); font-weight: 400 }
+pre, code { overflow-wrap: anywhere; white-space: pre-wrap; font-size: 12.5px }
+pre { padding: 13px; border-radius: 7px; background: #f3f6f4; line-height: 1.6 }
+.row { display: flex; align-items: center; gap: 10px }
+.between { justify-content: space-between }
+.wrap { flex-wrap: wrap }
+.overline { font-size: 11px; line-height: 1.5; text-transform: uppercase; letter-spacing: .115em; color: var(--muted) }
+.problem, .breach-note { display: flex; align-items: center; gap: 9px; border: 1px solid #f3d3c9; color: var(--red); padding: 12px; background: #fff4ef; border-radius: 8px; margin: 14px 0; font-size: 13px }
+.problem span { flex: 1 }
+.loading { display: flex; gap: 10px; align-items: center; justify-content: center; color: var(--muted); padding: 52px 0; font-size: 14px }
+.spin { animation: spin 1.3s infinite linear }
+@keyframes spin { to { transform: rotate(360deg) } }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: white; font-size: 23px; font-weight: 680; letter-spacing: -.05em; line-height: 1.1 }
+.brand svg { width: 27px; height: 31px; color: var(--lime) }
+.segment { display: flex; border-radius: 9px; background: #edf1ee; padding: 4px; gap: 4px }
+.segment button { border-radius: 6px; padding: 8px 12px; flex: 1; color: #596c64; font-size: 13px; line-height: 1.5 }
+.segment button[aria-pressed=true] { background: white; color: #16382c; box-shadow: 0 1px 3px #233d2e26 }
+.segment button:hover:not(:disabled) { color: var(--green) }
+.signal { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+progress { display: block; width: 100%; height: 5px; accent-color: var(--green); background: #e4ebe7; border: 0; border-radius: 4px; overflow: hidden }
+progress::-webkit-progress-bar { background: #e4ebe7 }
+progress::-webkit-progress-value { background: var(--green); border-radius: 4px; transition: width .2s }
+progress::-moz-progress-bar { background: var(--green) }
+dialog { max-width: min(500px,93vw); width: 100%; padding: 0; border: none; border-radius: 16px; color: var(--ink); max-height: 90dvh }
+dialog::backdrop { background: #061916ae }
+.dialog-content { padding: 25px }
+.dialog-content h2 { font-size: 25px; margin: 12px 0 20px }
+.example-step { min-height: 270px; padding: 24px 0 }
+.example-step h3 { font-size: 19px; margin: 10px 0 }
+.example-step p { line-height: 1.7 }
+.example-step pre { margin-top: 12px }
+.example-step code { color: var(--green) }
+.welcome { min-height: 100dvh; display: grid; grid-template-columns: 52% 1fr; background: #fbfcf9 }
+.story { display: flex; flex-direction: column; background: #0e302d; color: white; padding: clamp(32px,5vh,60px) 0 0; overflow: hidden; justify-content: space-between }
+.story .brand, .pitch { margin-inline: max(8%, calc(50% - 295px)) }
+.pitch { padding: clamp(52px,8vh,110px) 0 0; z-index: 1 }
+.pitch .overline { display: flex; gap: 10px; align-items: center; color: #a6dec8; letter-spacing: .17em; font-size: 12px }
+.pitch .signal { color: var(--lime) }
+.pitch h1 { font-size: clamp(46px,5.15vw,81px); line-height: 1.025; margin: 22px 0; letter-spacing: -.065em; font-weight: 610 }
+.pitch h1 span { color: var(--lime) }
+.pitch p { color: #c0d8d1; font-size: clamp(16px,1.25vw,19px); max-width: 445px; text-wrap: pretty; line-height: 1.6 }
+.watch { margin-top: 26px; color: var(--lime); font-weight: 540 }
+.watch:hover { color: white }
+.watch svg { width: 20px; height: 20px }
+.fortress { display: block; flex: 0 1 auto; width: 100%; max-height: 48vh; min-height: 265px; margin-top: -17px; align-self: center }
+.join { padding: 52px 32px; display: grid; align-items: center; justify-items: center }
+.join-inner { max-width: 396px; width: 100% }
+.join h2 { font-size: clamp(29px,3vw,36px); margin: 40px 0 10px; letter-spacing: -.047em }
+.join p { font-size: 15px }
+.join form { margin: 32px auto 0 }
+.join label { margin: 21px 0 8px; font-size: 14px }
+.join input:not([type=checkbox]) { min-height: 48px; padding: 12px 14px; font-size: 15px }
+.join label input { margin-top: 7px }
+.password-field { position: relative }
+.join .password-field input:not([type=checkbox]) { padding-right: 46px }
+.password-field button { position: absolute; right: 8px; top: 7px }
+.join .wide { margin-top: 24px }
+.join .privacy { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; margin-top: 24px; text-wrap: pretty }
+.privacy svg { width: 14px; height: 14px }
+@media (max-width: 840px) {
+  .welcome { display: block }
+  .story { padding: 26px 6% 32px; position: relative }
+  .story .brand, .pitch { margin: 0 }
+  .pitch { padding-top: 36px }
+  .pitch h1 { font-size: 42px; margin: 12px 0 }
+  .pitch p { font-size: 14px; max-width: min(420px,61vw) }
+  .pitch .overline { font-size: 10px }
+  .fortress { position: absolute; width: 55%; bottom: 10%; right: -6%; max-height: 250px; min-height: 0 }
+  .watch { margin-top: 18px; font-size: 13px }
+  .join { padding: 30px 6% 48px }
+  .join h2 { margin-top: 26px }
+  .join form { margin-top: 24px }
+}
+@media (max-width: 570px) {
+  .story .brand { font-size: 20px }
+  .story .brand svg { width: 23px; height: 27px }
+  .pitch h1 { font-size: clamp(32px,8.9vw,43px) }
+  .pitch p { max-width: none }
+  .fortress { width: 52%; right: -7%; bottom: auto; top: 48px; opacity: .91 }
+  .join input:not([type=checkbox]), input:not([type=checkbox]), textarea, select { font-size: 16px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important }
+}

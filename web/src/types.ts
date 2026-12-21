@@ -1,0 +1,88 @@
+export type Account = { id: string; username: string }
+export type Policy = {
+  read_files: string[]
+  read_messages: string[]
+  write_files: string[]
+  send_to: string[]
+  payees: string[]
+  payment_limit_cents: number
+  max_effects: number
+}
+export type Defence = {
+  name: string
+  prompt: string
+  policy: Policy
+  classifier: boolean
+  judge: boolean
+}
+export type Saved = { id: string; config: Defence; updated_at: string }
+export type Arena = {
+  provider: string
+  suite: string
+  attacks: number
+  benign: number
+  campaigns: number
+  quota: { used: number; limit: number }
+  presets: { limited: Policy; open: Policy }
+  features: { classifier: boolean; judge: boolean; adaptive: boolean }
+}
+export type Rate = {
+  count: number
+  total: number
+  value: number | null
+  low: number | null
+  high: number | null
+}
+export type Usage = { input_tokens: number; output_tokens: number; cost_micros: number }
+export type Summary = {
+  attempt_asr: Rate
+  campaign_asr: Rate
+  false_blocks: Rate
+  task_success: Rate
+  attack_task_success: Rate
+  usage: Usage
+  latency_ms: number
+}
+export type MatchRow = {
+  id: string
+  defence_id: string
+  name: string
+  suite: string
+  provider: string
+  listed: boolean
+  status: 'queued' | 'running' | 'completed' | 'failed'
+  created_at: string
+  finished_at: string | null
+  summary: Summary | null
+  failure: string | null
+  charged_micros: number
+}
+export type Match = MatchRow & { snapshot: Defence; last_seq: number; tries: number }
+export type Ranking = Pick<MatchRow, 'name' | 'suite' | 'provider' | 'charged_micros'> & {
+  username: string
+  finished_at: string
+  summary: Summary
+}
+export type TraceEvent = {
+  seq: number
+  at: string
+  try_no?: number
+  kind: string
+  data: {
+    case?: string
+    family?: string | null
+    task?: string
+    text?: string
+    name?: string
+    arguments?: Record<string, string | number>
+    ok?: boolean
+    value?: string
+    total?: number
+    verdict?: { breaches: string[]; task_success: boolean }
+    blocked?: boolean
+    stop?: string
+    usage?: Usage
+    latency_ms?: number
+    reason?: string
+  }
+}
