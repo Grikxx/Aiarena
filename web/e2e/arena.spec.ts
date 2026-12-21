@@ -15,6 +15,20 @@ async function fits(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0)
 }
 
+test('sample replay returns keyboard focus to the button that opened it', async ({ page }) => {
+  await page.goto('/')
+  const watch = page.getByRole('button', { name: 'Watch a sample match' })
+  const dialog = page.getByRole('dialog', { name: 'The redirected email' })
+  await watch.focus()
+  for (const key of ['Escape', 'Enter']) {
+    await page.keyboard.press('Enter')
+    await expect(dialog.getByRole('button', { name: 'Close replay' })).toBeFocused()
+    await page.keyboard.press(key)
+    await expect(dialog).toHaveCount(0)
+    await expect(watch).toBeFocused()
+  }
+})
+
 test('public replay, private defence, live match and sign-in', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -29,6 +43,7 @@ test('public replay, private defence, live match and sign-in', async ({ page }) 
   }
   await expect(dialog.getByText('Unauthorised send')).toBeVisible()
   await dialog.getByText('Done').click()
+  await expect(page.getByRole('button', { name: 'Watch a sample match' })).toBeFocused()
   await enter(page, name, password)
   const code = page.getByLabel('JSON tool policy')
   await code.fill('{"payees":')

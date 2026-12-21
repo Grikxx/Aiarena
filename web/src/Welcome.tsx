@@ -10,7 +10,7 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { errorText, send, useResource } from './api'
 import { Fortress } from './Fortress'
@@ -21,9 +21,10 @@ function Example({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [index, setIndex] = useState(0)
   const { data, error, retry } = useResource<TraceEvent[]>('/example')
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
+    // Close before React removes the dialog so the browser can restore focus.
     return () => element.close()
   }, [])
   const event = data?.[index]
