@@ -217,7 +217,7 @@ def history(user: User):
         return db.execute(
             """SELECT id, defence_id, coalesce(attack->'deck'->>'name',snapshot->>'name') AS name, suite, provider, judge_inference->>'provider' AS judge_provider, listed, status,
                       created_at, finished_at, summary, failure, charged_micros
-               FROM matches WHERE owner_id = %s ORDER BY created_at DESC LIMIT 50""",
+               FROM matches WHERE owner_id = %s AND duel_id IS NULL ORDER BY created_at DESC LIMIT 50""",
             (user.id,),
         ).fetchall()
 
@@ -228,7 +228,7 @@ def owned_match(match_id: UUID, owner_id: UUID) -> dict:
             """SELECT id, defence_id, snapshot, attack, coalesce(attack->'deck'->>'name',snapshot->>'name') AS name, suite, provider,
                       listed, status, created_at, finished_at, tries, summary, failure,
                       charged_micros, last_seq, inference, judge_inference, judge_calls, model_calls, budget_micros
-               FROM matches WHERE id = %s AND owner_id = %s""",
+               FROM matches WHERE id = %s AND owner_id = %s AND duel_id IS NULL""",
             (match_id, owner_id),
         ).fetchone()
     if not row:
@@ -257,7 +257,7 @@ def poll(match_id: UUID, owner_id: UUID, session: bytes, cursor: int):
         row = db.execute(
             """SELECT last_seq, status FROM matches m
                JOIN sessions s ON s.account_id = m.owner_id
-               WHERE m.id = %s AND m.owner_id = %s AND s.token_digest = %s
+               WHERE m.id = %s AND m.owner_id = %s AND m.duel_id IS NULL AND s.token_digest = %s
                  AND s.expires_at > now()""",
             (match_id, owner_id, session),
         ).fetchone()

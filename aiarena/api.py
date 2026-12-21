@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from aiarena import admin_routes, attacks, auth, players, routes
+from aiarena import admin_routes, attacks, auth, duel_views, duels, players, routes
 from aiarena.arena.engine import run_attempt
 from aiarena.arena.events import Event, EventLog
 from aiarena.arena.model import Scripted
@@ -28,6 +28,8 @@ app.include_router(admin_routes.router)
 app.include_router(players.router)
 app.include_router(routes.router)
 app.include_router(attacks.router)
+app.include_router(duels.router)
+app.include_router(duel_views.router)
 
 
 class Health(BaseModel):

@@ -5,6 +5,8 @@ from psycopg.types.json import Jsonb
 
 from aiarena import attempts, diagnostics
 from aiarena.arena.adaptive import ADAPTIVE
+from aiarena.arena.duel import rounds
+from aiarena.arena.engine import Attempt
 from aiarena.arena.events import Event
 from aiarena.arena.match import QUICK, SUITE
 from aiarena.arena.metrics import Summary
@@ -104,7 +106,7 @@ def enqueue(
         previous = db.execute(
             """SELECT id, defence_id, listed, suite, provider, attack,
                       judge_inference->>'provider' AS judge_provider FROM matches
-               WHERE owner_id = %s AND request_key = %s""",
+               WHERE owner_id = %s AND request_key = %s AND duel_id IS NULL""",
             (owner_id, request_key),
         ).fetchone()
         if previous:
@@ -191,6 +193,34 @@ def enqueue(
         return match_id
 
 
+def enqueue_duel(
+    db,
+    duel_id: UUID,
+    owner_id: UUID,
+    defence_id: UUID | None,
+    defence: Defence,
+    attack: Assault | None,
+) -> None:
+    # The caller locks and charges both players together, even for a single shared job.
+    suite = ATTACK if attack else SUITE
+    mid = db.execute(
+        """INSERT INTO matches
+               (duel_id, owner_id, defence_id, request_key, listed, snapshot, suite,
+                provider, budget_micros, attack)
+           VALUES (%s, %s, %s, gen_random_uuid(), false, %s, %s, 'scripted', 0, %s)
+           RETURNING id""",
+        (
+            duel_id,
+            owner_id,
+            defence_id,
+            Jsonb(defence.model_dump()),
+            suite,
+            Jsonb(attack.model_dump()) if attack else None,
+        ),
+    ).fetchone()["id"]
+    _append(db, mid, "queued", {"suite": suite, "provider": "scripted"})
+
+
 def _fail(db, match_id: UUID, reason: str) -> None:
     db.execute(
         """UPDATE matches SET status = 'failed', failure = %s, finished_at = clock_timestamp(),
@@ -237,14 +267,15 @@ def claim() -> Lease | None:
         )
 
 
-def check_lease(db, lease: Lease) -> None:
+def check_lease(db, lease: Lease) -> UUID | None:
     row = db.execute(
-        """SELECT id FROM matches WHERE id = %s AND status = 'running'
+        """SELECT duel_id FROM matches WHERE id = %s AND status = 'running'
            AND lease_id = %s AND lease_until > clock_timestamp() FOR UPDATE""",
         (lease.id, lease.token),
     ).fetchone()
     if row is None:
         raise LeaseLost
+    return row["duel_id"]
 
 
 def provider_retry(lease: Lease, provider: str) -> None:
@@ -271,12 +302,21 @@ def record(db, lease: Lease, event: Event) -> None:
 def complete(lease: Lease, summary: Summary) -> None:
     result = summary.model_dump(mode="json")
     with connect() as db:
-        check_lease(db, lease)
+        duel_id = check_lease(db, lease)
+        cards = None
+        if duel_id:
+            rows = db.execute(
+                """SELECT data::text FROM match_events WHERE match_id = %s AND try_no = %s
+                   AND kind = 'attempt_finished' ORDER BY seq""",
+                (lease.id, lease.number),
+            )
+            attempts = [Attempt.model_validate_json(r["data"]) for r in rows]
+            cards = Jsonb(rounds(summary, attempts))
         db.execute(
-            """UPDATE matches SET status = 'completed', summary = %s,
+            """UPDATE matches SET status = 'completed', summary = %s, duel_rounds = %s,
                finished_at = clock_timestamp(), lease_id = NULL, lease_until = NULL
                WHERE id = %s""",
-            (Jsonb(result), lease.id),
+            (Jsonb(result), cards, lease.id),
         )
         _append(db, lease.id, "match_finished", result)
 

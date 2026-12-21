@@ -23,7 +23,8 @@ def library(user: User):
             """SELECT DISTINCT ON (goal->>'mission') goal->>'mission' AS mission,
                       (goal->>'points')::int AS points, m.id AS match_id
                FROM matches m CROSS JOIN LATERAL jsonb_array_elements(m.summary->'goals') goal
-               WHERE m.owner_id = %s AND m.suite = 'attack-v1' AND m.status = 'completed'
+               WHERE m.owner_id = %s AND m.suite = 'attack-v1' AND m.duel_id IS NULL
+                     AND m.status = 'completed'
                      AND (goal->>'achieved')::boolean
                ORDER BY goal->>'mission', points DESC, m.finished_at DESC, m.id""",
             (user.id,),
