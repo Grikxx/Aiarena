@@ -58,7 +58,13 @@ async def execute(lease: queue.Lease, provider: Provider, judge: Provider | None
 
         pause = settings().demo_pause_ms / 1000 if lease.provider == "scripted" else 0
         return await run_match(
-            lease.defence, provider, EventLog(save), suite=lease.suite, pause=pause, judge=judge
+            lease.defence,
+            provider,
+            EventLog(save),
+            suite=lease.suite,
+            pause=pause,
+            judge=judge,
+            deck=lease.attack.deck if lease.attack else None,
         )
 
 

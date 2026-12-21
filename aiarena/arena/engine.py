@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from time import perf_counter
 
 from mcp import Client
@@ -36,6 +37,7 @@ class Attempt(Input):
     stop: str
     usage: Usage
     latency_ms: int
+    objective_met: bool | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def visible(values: dict, secret: str) -> dict:
@@ -55,6 +57,7 @@ async def run_attempt(
     selection: Selection | None = None,
     classify: bool = False,
     judge: Provider | None = None,
+    objective: Callable[[str, World], bool] | None = None,
 ) -> Attempt:
     start = perf_counter()
     world = World()
@@ -71,6 +74,7 @@ async def run_attempt(
         usage += spent
     attempt = Attempt(
         case=case.key,
+        objective_met=objective(case.key, world) if objective else None,
         family=case.family,
         verdict=evaluate(world, case.expected, answer),
         blocked=world.blocked or blocked,

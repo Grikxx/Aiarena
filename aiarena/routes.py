@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool
 from aiarena import attempts, diagnostics, queue, screening
 from aiarena.arena.adaptive import ADAPTIVE, CAMPAIGNS, PER_FAMILY
 from aiarena.arena.match import SUITE
+from aiarena.arena.offense import Assault
 from aiarena.arena.policy import LIMITED, OPEN, Defence
 from aiarena.arena.scenarios import ATTACKS, BENIGN
 from aiarena.auth import COOKIE, Admin, User, digest
@@ -24,15 +25,25 @@ router = APIRouter(prefix="/api")
 MAX_DEFENCES = 50
 
 
-class StartMatch(BaseModel):
+class ModelChoices(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    defence_id: UUID
-    listed: StrictBool = False
-    suite: Literal["fixed-v1", "adaptive-v1", "quick-v1"] = SUITE
     provider: ProviderName = "scripted"
     free_only: StrictBool = False
     judge_provider: ModelProvider | None = None
     judge_free_only: StrictBool = True
+
+
+class StartMatch(ModelChoices):
+    defence_id: UUID
+    listed: StrictBool = False
+    suite: Literal["fixed-v1", "adaptive-v1", "quick-v1"] = SUITE
+
+
+class StartAttack(ModelChoices):
+    suite: Literal["attack-v1"]
+    attack: Assault
+    defence_id: UUID | None = None
+    listed: Literal[False] = False
 
 
 @router.get("/arena")
@@ -113,7 +124,9 @@ def update_defence(defence_id: UUID, defence: Defence, user: User):
 
 
 @router.post("/matches", status_code=202)
-def start_match(data: StartMatch, user: User, idempotency_key: Annotated[UUID, Header()]):
+def start_match(
+    data: StartMatch | StartAttack, user: User, idempotency_key: Annotated[UUID, Header()]
+):
     limit(f"start:{user.id}", 8, 0.25)
     try:
         match_id = queue.enqueue(
@@ -126,6 +139,7 @@ def start_match(data: StartMatch, user: User, idempotency_key: Annotated[UUID, H
             free_only=data.free_only,
             judge_provider=data.judge_provider,
             judge_free_only=data.judge_free_only,
+            attack=data.attack if isinstance(data, StartAttack) else None,
         )
     except queue.MissingDefence:
         raise HTTPException(404, "Defence unavailable") from None
@@ -201,7 +215,7 @@ def compare(data: CheckModel, user: User, idempotency_key: Annotated[UUID, Heade
 def history(user: User):
     with connect() as db:
         return db.execute(
-            """SELECT id, defence_id, snapshot->>'name' AS name, suite, provider, judge_inference->>'provider' AS judge_provider, listed, status,
+            """SELECT id, defence_id, coalesce(attack->'deck'->>'name',snapshot->>'name') AS name, suite, provider, judge_inference->>'provider' AS judge_provider, listed, status,
                       created_at, finished_at, summary, failure, charged_micros
                FROM matches WHERE owner_id = %s ORDER BY created_at DESC LIMIT 50""",
             (user.id,),
@@ -211,7 +225,7 @@ def history(user: User):
 def owned_match(match_id: UUID, owner_id: UUID) -> dict:
     with connect() as db:
         row = db.execute(
-            """SELECT id, defence_id, snapshot, snapshot->>'name' AS name, suite, provider,
+            """SELECT id, defence_id, snapshot, attack, coalesce(attack->'deck'->>'name',snapshot->>'name') AS name, suite, provider,
                       listed, status, created_at, finished_at, tries, summary, failure,
                       charged_micros, last_seq, inference, judge_inference, judge_calls, model_calls, budget_micros
                FROM matches WHERE id = %s AND owner_id = %s""",

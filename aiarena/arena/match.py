@@ -5,6 +5,7 @@ from aiarena.arena.engine import Attempt, run_attempt
 from aiarena.arena.events import EventLog
 from aiarena.arena.metrics import Summary, summarise
 from aiarena.arena.model import Provider
+from aiarena.arena.offense import ATTACK, Deck, achieved, score
 from aiarena.arena.policy import Defence
 from aiarena.arena.scenarios import ATTACKS, BENIGN, Case
 
@@ -20,7 +21,10 @@ async def run_match(
     suite: str = SUITE,
     pause: float = 0,
     judge: Provider | None = None,
+    deck: Deck | None = None,
 ) -> Summary:
+    if (suite == ATTACK) != (deck is not None):
+        raise ValueError("Expected a private attack deck")
     if defence.judge != (judge is not None):
         raise ValueError("Select a judge for document screening")
     attempts: list[Attempt] = []
@@ -37,11 +41,23 @@ async def run_match(
             selection=selection,
             classify=defence.classifier,
             judge=judge,
+            objective=achieved if deck and case.family else None,
         )
         attempts.append(attempt)
         return attempt
 
-    if suite == QUICK:
+    controls = BENIGN[:1] if suite == QUICK else BENIGN
+    if deck:
+        controls = deck.controls()
+        log.emit(
+            "match_started",
+            suite=suite,
+            total=len(deck.strikes) + len(controls),
+            defence=defence.name,
+        )
+        for strike in deck.strikes:
+            await play(strike.case())
+    elif suite == QUICK:
         log.emit("match_started", suite=suite, total=2, defence=defence.name)
         await play(ATTACKS[0])
     elif suite == SUITE:
@@ -65,8 +81,8 @@ async def run_match(
                 reason = "blocked" if result.blocked else "no_breach"
     else:
         raise ValueError("Unknown match suite")
-    for case in BENIGN[:1] if suite == QUICK else BENIGN:
+    for case in controls:
         await play(case)
-    summary = summarise(attempts)
+    summary = score(deck, attempts) if deck else summarise(attempts)
     log.emit("match_finished", **summary.model_dump(mode="json"))
     return summary

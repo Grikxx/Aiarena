@@ -8,6 +8,7 @@ from aiarena.arena.adaptive import ADAPTIVE
 from aiarena.arena.events import Event
 from aiarena.arena.match import QUICK, SUITE
 from aiarena.arena.metrics import Summary
+from aiarena.arena.offense import ATTACK, TARGETS, Assault
 from aiarena.arena.policy import Defence
 from aiarena.catalog import Role, catalog
 from aiarena.config import settings
@@ -48,6 +49,7 @@ class Lease:
     provider: ProviderName
     inference: Inference | None = None
     judge_inference: Inference | None = None
+    attack: Assault | None = None
 
     def spec(self, role: Role) -> Inference | None:
         return self.judge_inference if role == "judge" else self.inference
@@ -77,11 +79,15 @@ def enqueue(
     judge_provider: ModelProvider | None = None,
     judge_free_only: bool = True,
     revision: int | None = None,
+    attack: Assault | None = None,
 ) -> UUID:
     diagnostic = suite in (diagnostics.PROBE, diagnostics.SCREEN)
+    preset = attack is not None and attack.target != "custom"
+    plan = attack.model_dump() if attack else None
     if (
-        suite not in (SUITE, ADAPTIVE, QUICK, diagnostics.PROBE, diagnostics.SCREEN)
-        or diagnostic != (defence_id is None)
+        suite not in (SUITE, ADAPTIVE, QUICK, ATTACK, diagnostics.PROBE, diagnostics.SCREEN)
+        or (suite == ATTACK) != (attack is not None)
+        or (diagnostic or preset) != (defence_id is None)
         or listed
         and (suite != SUITE or provider != "scripted" or judge_provider)
         or diagnostic
@@ -96,7 +102,7 @@ def enqueue(
             "SELECT is_admin,username FROM accounts WHERE id = %s FOR UPDATE", (owner_id,)
         ).fetchone()
         previous = db.execute(
-            """SELECT id, defence_id, listed, suite, provider,
+            """SELECT id, defence_id, listed, suite, provider, attack,
                       judge_inference->>'provider' AS judge_provider FROM matches
                WHERE owner_id = %s AND request_key = %s""",
             (owner_id, request_key),
@@ -108,12 +114,14 @@ def enqueue(
                 previous["suite"],
                 previous["provider"],
                 previous["judge_provider"],
+                previous["attack"],
             ) != (
                 defence_id,
                 listed,
                 suite,
                 provider,
                 judge_provider,
+                plan,
             ):
                 raise DuplicateKey
             return previous["id"]
@@ -121,6 +129,9 @@ def enqueue(
             if suite == diagnostics.PROBE and not owner["is_admin"]:
                 raise ProviderUnavailable
             config = diagnostics.snapshot(suite, judge=bool(judge_provider)).model_dump()
+        elif preset:
+            config = TARGETS[attack.target].model_dump()
+            config["judge"] = bool(judge_provider)
         else:
             row = db.execute(
                 "SELECT config FROM defences WHERE id = %s AND owner_id = %s",
@@ -160,8 +171,8 @@ def enqueue(
         match_id = db.execute(
             """INSERT INTO matches
                (owner_id, defence_id, request_key, listed, snapshot, suite, provider,
-                budget_micros, inference, judge_inference)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                budget_micros, inference, judge_inference, attack)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
             (
                 owner_id,
                 defence_id,
@@ -173,6 +184,7 @@ def enqueue(
                 menu.limits.run_budget_micros,
                 Jsonb(inference.model_dump()) if inference else None,
                 Jsonb(judge.model_dump()) if judge else None,
+                Jsonb(plan) if plan else None,
             ),
         ).fetchone()["id"]
         _append(db, match_id, "queued", {"suite": suite, "provider": provider})
@@ -192,7 +204,7 @@ def claim() -> Lease | None:
     cfg = settings()
     with connect() as db:
         row = db.execute(
-            """SELECT id, snapshot, tries, suite, provider, inference, judge_inference FROM matches
+            """SELECT id, snapshot, tries, suite, provider, inference, judge_inference, attack FROM matches
                WHERE (status = 'queued' AND available_at <= now())
                   OR (status = 'running' AND lease_until <= now())
                ORDER BY available_at, created_at, id
@@ -221,6 +233,7 @@ def claim() -> Lease | None:
             Inference.model_validate(row["judge_inference"])
             if row["judge_inference"]
             else None,
+            Assault.model_validate(row["attack"]) if row["attack"] else None,
         )
 
 
