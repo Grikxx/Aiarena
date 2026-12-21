@@ -57,6 +57,9 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    environment:
+      <<: *environment
+      PARAPET_DEMO_PAUSE_MS: ${PARAPET_DEMO_PAUSE_MS:-250}
     command: ["python", "-m", "parapet.worker"]
     restart: unless-stopped
 
