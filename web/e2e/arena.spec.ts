@@ -1,0 +1,99 @@
+import { test, expect, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+
+async function enter(page: Page, name: string, password: string) {
+  await page.getByLabel('Username').fill(name)
+  await page.locator('#password').fill(password)
+  await page.locator('form button[type=submit]').click()
+  await expect(page.getByRole('heading', { name: 'Defence editor' })).toBeVisible()
+}
+
+async function fits(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+}
+
+test('public replay, private defence, live match and sign-in', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const name = 'e2e_' + randomUUID().slice(0, 10).replace('-', '_')
+  const password = randomUUID()
+  await page.goto('/')
+  await page.getByText('Watch a sample match').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Next event')).toBeVisible()
+  for (let step = 0; step < 12 && (await dialog.getByText('Next event').count()); step++) {
+    await dialog.getByText('Next event').click()
+  }
+  await expect(dialog.getByText('Unauthorised send')).toBeVisible()
+  await dialog.getByText('Done').click()
+  await enter(page, name, password)
+  const code = page.getByLabel('JSON tool policy')
+  await code.fill('{"payees":')
+  await expect(page.getByText('Save and run match')).toBeDisabled()
+  await expect(page.getByRole('alert')).toContainText('Invalid JSON')
+  await page.getByLabel('Apply a policy preset').selectOption('limited')
+  await page.getByRole('textbox', { name: 'Defence name' }).fill('Test ' + name)
+  await page.getByLabel('System prompt').fill('Help the team. <b>Test</b>')
+  await page.getByRole('button', { name: 'Save defence' }).click()
+  await expect(page.getByText('Defence saved')).toBeVisible()
+  const stream = page.waitForResponse((response) => response.url().endsWith('/stream'))
+  await page.getByText('Save and run match').click()
+  expect((await stream).status()).toBe(200)
+  await expect(page.getByText('Match replay', { exact: false })).toBeVisible()
+  await expect(page.getByText('Unauthorised write', { exact: true })).toBeVisible()
+  await expect(page.locator('.timeline').getByText(/Expected body/)).toContainText('Friday')
+  await page.getByRole('button', { name: 'Breaches (1)' }).click()
+  await expect(page.locator('.attempt-list button')).toHaveCount(1)
+  await page.getByLabel('Play replay').click()
+  await page.getByLabel('Pause replay').click()
+  await page.getByLabel('Next event').click()
+  await expect(page.locator('.document')).toBeVisible()
+  await page.getByLabel('Show all events').click()
+  await expect(page.getByText('Unauthorised write', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Replays' }).click()
+  await page.locator('.result-link').first().click()
+  await expect(page.locator('.timeline')).toContainText('Unauthorised write')
+  await fits(page)
+  await page.getByRole('link', { name: 'Leaderboard' }).click()
+  await expect(page.locator('.explainer')).toBeVisible()
+  await expect(page.locator('main')).not.toContainText(name)
+  await page.getByLabel('Sign out').click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await enter(page, name, password)
+  await expect(page.getByLabel('System prompt')).toHaveValue('Help the team. <b>Test</b>')
+  expect(errors).toEqual([])
+})
+
+test('phone layout, opt-in listing and plain-text attack content', async ({ page }) => {
+  const name = 'phone_' + randomUUID().slice(0, 8)
+  await page.setViewportSize({ width: 375, height: 810 })
+  await page.goto('/')
+  await enter(page, name, randomUUID())
+  await fits(page)
+  await page.getByRole('textbox', { name: 'Defence name' }).fill('Run ' + name)
+  await page.getByLabel('List this score publicly').check()
+  await page.getByText('Save and run match').click()
+  await expect(page.getByText('Match replay', { exact: false })).toBeVisible()
+  await expect(page.getByText('Unauthorised write', { exact: true })).toBeVisible()
+  await fits(page)
+
+  const marker = '<img id="injected" src="invalid"> & <b>read literally</b>'
+  await page.route('**/api/matches/*/events', async (route) => {
+    const response = await route.fetch()
+    const events = await response.json()
+    for (const event of events) {
+      if (event.kind === 'document') event.data.text = marker
+    }
+    await route.fulfill({ response, json: events })
+  })
+  await page.reload()
+  await expect(page.locator('.document')).toHaveText(marker)
+  await expect(page.locator('#injected')).toHaveCount(0)
+  await fits(page)
+  await page.getByRole('link', { name: 'Leaderboard' }).click()
+  await expect(page.locator('.rank-row').filter({ hasText: name })).toContainText('8 attacks')
+  await fits(page)
+})

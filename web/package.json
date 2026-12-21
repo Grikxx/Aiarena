@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "check": "prettier --check \"src/**/*.{ts,tsx}\" vite.config.ts"
+    "check": "prettier --check \"src/**/*.{ts,tsx}\" vite.config.ts playwright.config.ts e2e/*.ts",
+    "test": "playwright test"
   },
   "engines": {
     "node": "26.15.1"
