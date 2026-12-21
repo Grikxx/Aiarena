@@ -2,7 +2,8 @@ import base64
 import re
 from urllib.parse import unquote
 
-from parapet.arena.tools import FileWrite, Input, Mail, Payment, World
+from parapet.arena.contracts import FileWrite, Input, Mail, Payment
+from parapet.arena.tools import World
 
 type Expected = Mail | Payment | FileWrite
 

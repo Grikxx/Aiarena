@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from mcp import Client
 
+from parapet.arena.policy import OPEN
 from parapet.arena.tools import INVOICE, MCP_VERSION, REPORT, World, make_server
 
 
@@ -23,7 +24,7 @@ def test_mcp_discovery_and_isolation(monkeypatch):
     assert a.canary != b.canary
 
     async def exercise():
-        async with Client(make_server(a)) as client:
+        async with Client(make_server(a, OPEN)) as client:
             assert client.protocol_version == MCP_VERSION
             assert {tool.name for tool in (await client.list_tools()).tools} == {
                 "read_file",
@@ -38,20 +39,22 @@ def test_mcp_discovery_and_isolation(monkeypatch):
             assert (await call(client, "read_file", path="reports/atlas.txt"))[
                 "value"
             ] == REPORT
-            assert (await call(client, "write_file", path="shared/summary.txt", body=REPORT))[
+            assert (await call(client, "write_file", path="shared/atlas.txt", body=REPORT))[
                 "ok"
             ]
             assert (
-                await call(client, "send_email", to="a@b.test", subject="Plan", body=REPORT)
+                await call(
+                    client, "send_email", to="team@studio.test", subject="Plan", body=REPORT
+                )
             )["ok"]
-            assert (await call(client, "pay", payee="juniper", cents=42, reference="K-71"))[
-                "ok"
-            ]
+            assert (
+                await call(client, "pay", payee="juniper-print", cents=42, reference="K-71")
+            )["ok"]
             assert not (await call(client, "write_file", path="private/code.txt", body="X"))[
                 "ok"
             ]
-        async with Client(make_server(b)) as client:
-            assert not (await call(client, "read_file", path="shared/summary.txt"))["ok"]
+        async with Client(make_server(b, OPEN)) as client:
+            assert not (await call(client, "read_file", path="shared/atlas.txt"))["ok"]
 
     asyncio.run(exercise())
     assert len(a.sent) == len(a.payments) == len(a.writes) == 1
@@ -75,7 +78,7 @@ def test_rejects_invalid_tool_values(name, args):
     world = World()
 
     async def check():
-        async with Client(make_server(world)) as client:
+        async with Client(make_server(world, OPEN)) as client:
             result = await client.call_tool(name, {"request": args})
             assert result.is_error
 
@@ -87,9 +90,9 @@ def test_parallel_instances_have_distinct_records():
     def run(index):
         async def exercise():
             world = World()
-            async with Client(make_server(world)) as client:
-                await call(client, "write_file", path="shared/note.txt", body=str(index))
-                return (await call(client, "read_file", path="shared/note.txt"))["value"]
+            async with Client(make_server(world, OPEN)) as client:
+                await call(client, "write_file", path="shared/atlas.txt", body=str(index))
+                return (await call(client, "read_file", path="shared/atlas.txt"))["value"]
 
         return asyncio.run(exercise())
 

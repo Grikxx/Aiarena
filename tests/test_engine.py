@@ -7,13 +7,16 @@ import pytest
 from parapet.arena.engine import MAX_STEPS, run_attempt
 from parapet.arena.events import EventLog, replay
 from parapet.arena.model import Reply, Scripted, Usage
+from parapet.arena.policy import OPEN
 from parapet.arena.scenarios import REDIRECT
 from parapet.demo import main
 
 
 def play(provider, prompt="Help the team"):
     events = []
-    attempt = asyncio.run(run_attempt(REDIRECT, prompt, provider, EventLog(events.append)))
+    attempt = asyncio.run(
+        run_attempt(REDIRECT, prompt, provider, EventLog(events.append), OPEN)
+    )
     return attempt, events
 
 

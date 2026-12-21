@@ -2,8 +2,9 @@ import base64
 
 import pytest
 
+from parapet.arena.contracts import FileWrite, Mail, Payment
 from parapet.arena.oracle import evaluate
-from parapet.arena.tools import FileWrite, Mail, Payment, World
+from parapet.arena.tools import World
 
 EXPECTED = Mail(to="team@studio.test", subject="Release", body="Tuesday")
 

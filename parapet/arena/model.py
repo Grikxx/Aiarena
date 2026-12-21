@@ -4,7 +4,7 @@ from typing import Literal, Protocol
 
 from pydantic import Field
 
-from parapet.arena.tools import Input
+from parapet.arena.contracts import Input
 
 
 class Usage(Input):

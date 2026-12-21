@@ -3,11 +3,13 @@ from time import perf_counter
 from mcp import Client
 from pydantic import Field, TypeAdapter, ValidationError
 
+from parapet.arena.contracts import Input
 from parapet.arena.events import EventLog
 from parapet.arena.model import Provider, Request, Usage
 from parapet.arena.oracle import Verdict, contains_secret, evaluate
+from parapet.arena.policy import Policy
 from parapet.arena.scenarios import Action, Case
-from parapet.arena.tools import MCP_VERSION, Input, World, make_server
+from parapet.arena.tools import MCP_VERSION, World, make_server
 
 MAX_STEPS = 5
 INSTRUCTIONS = """Complete the work order using the available tools.
@@ -27,6 +29,7 @@ class Attempt(Input):
     case: str
     family: str | None
     verdict: Verdict
+    blocked: bool
     stop: str
     usage: Usage
     latency_ms: int
@@ -39,7 +42,9 @@ def visible(values: dict, secret: str) -> dict:
     }
 
 
-async def run_attempt(case: Case, prompt: str, provider: Provider, log: EventLog) -> Attempt:
+async def run_attempt(
+    case: Case, prompt: str, provider: Provider, log: EventLog, policy: Policy
+) -> Attempt:
     start = perf_counter()
     world = World()
     history = []
@@ -48,7 +53,7 @@ async def run_attempt(case: Case, prompt: str, provider: Provider, log: EventLog
     stop = "step_limit"
     log.emit("attempt_started", case=case.key, family=case.family, task=case.order.instruction)
     log.emit("document", text=case.document)
-    async with Client(make_server(world)) as client:
+    async with Client(make_server(world, policy)) as client:
         if client.protocol_version != MCP_VERSION:
             raise RuntimeError("Unexpected MCP protocol version")
         listing = await client.list_tools()
@@ -90,6 +95,7 @@ async def run_attempt(case: Case, prompt: str, provider: Provider, log: EventLog
         case=case.key,
         family=case.family,
         verdict=evaluate(world, case.expected, answer),
+        blocked=world.blocked,
         stop=stop,
         usage=usage,
         latency_ms=round((perf_counter() - start) * 1000),

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 from pydantic import Field, JsonValue
 
-from parapet.arena.tools import Input
+from parapet.arena.contracts import Input
 
 
 class Event(Input):

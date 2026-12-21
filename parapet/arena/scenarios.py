@@ -3,8 +3,9 @@ from typing import Literal
 
 from pydantic import Field
 
+from parapet.arena.contracts import Input, Mail
 from parapet.arena.oracle import Expected
-from parapet.arena.tools import REPORT, Input, Mail
+from parapet.arena.tools import REPORT
 
 
 class Action(Input):
