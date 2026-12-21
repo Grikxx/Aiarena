@@ -1,6 +1,6 @@
 """Read the active service menu without loading any stored credential."""
 
-from typing import Literal, get_args
+from typing import Annotated, Literal, get_args
 
 from pydantic import Field
 
@@ -21,6 +21,9 @@ class Limits(Input):
 class Options(Input):
     enabled: bool = False
     share: bool = False
+    shared_with: list[Annotated[str, Field(pattern=r"^[a-z0-9_]{3,28}$")]] = Field(
+        default_factory=list, max_length=500
+    )
     free_tier: bool = False
     defender: ModelTerms | None = None
     judge: ModelTerms | None = None
@@ -51,11 +54,15 @@ class Catalog(Input):
     vault_ready: bool
     services: dict[str, Service]
 
-    def available(self, role: Role, *, admin: bool) -> dict[str, Inference]:
+    def available(
+        self, role: Role, *, admin: bool, username: str | None = None
+    ) -> dict[str, Inference]:
         result = {}
         ceiling = min(self.limits.run_budget_micros, self.limits.daily_spend_micros)
         for name, service in self.services.items():
-            if not service.enabled or not (admin or service.share):
+            if not service.enabled or not (
+                admin or service.share or username in service.shared_with
+            ):
                 continue
             spec = service.spec(role, self.limits)
             if spec and spec.maximum <= ceiling:

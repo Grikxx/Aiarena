@@ -9,14 +9,13 @@ from fastapi.responses import StreamingResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, StrictBool
 
-from aiarena import queue
+from aiarena import attempts, queue
 from aiarena.arena.adaptive import ADAPTIVE, CAMPAIGNS, PER_FAMILY
 from aiarena.arena.match import SUITE
 from aiarena.arena.policy import LIMITED, OPEN, Defence
 from aiarena.arena.scenarios import ATTACKS, BENIGN
 from aiarena.auth import COOKIE, User, digest
 from aiarena.catalog import catalog
-from aiarena.config import settings
 from aiarena.db import connect
 from aiarena.inference import ProviderName
 from aiarena.rate import limit
@@ -36,23 +35,18 @@ class StartMatch(BaseModel):
 
 @router.get("/arena")
 def arena(user: User):
-    cfg = settings()
     with connect() as db:
         menu = catalog(db)
-        spent = db.execute(
-            """SELECT count(*) AS used FROM matches
-               WHERE owner_id = %s AND created_at >= date_trunc('day',now(),'UTC')""",
-            (user.id,),
-        ).fetchone()
+        quota = attempts.balance(db, user.id)
     return {
         "provider": "scripted",
-        "models": menu.available("defender", admin=user.is_admin),
+        "models": menu.available("defender", admin=user.is_admin, username=user.username),
         "run_budget_micros": menu.limits.run_budget_micros,
         "suite": SUITE,
         "attacks": len(ATTACKS),
         "benign": len(BENIGN),
         "campaigns": len({case.family for case in ATTACKS}),
-        "quota": {"used": spent["used"], "limit": cfg.daily_quota},
+        "quota": {"used": quota["used"], "limit": quota["limit"]},
         "presets": {"limited": LIMITED, "open": OPEN},
         "features": {"classifier": False, "judge": False, "adaptive": True},
         "adaptive": {

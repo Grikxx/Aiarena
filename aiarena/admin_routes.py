@@ -100,6 +100,15 @@ def save(provider: ModelProvider, edit: EditService, user: Admin, *, clear: bool
             "SELECT revision, sealed_key FROM model_services WHERE provider=%s", (provider,)
         ).fetchone()
         check_version(old["revision"] if old else 0, edit.revision)
+        if options.shared_with:
+            names = set(options.shared_with)
+            found = db.execute(
+                "SELECT count(*) AS n FROM accounts WHERE username = ANY(%s)", (list(names),)
+            ).fetchone()["n"]
+            if options.share or len(options.shared_with) != len(names) or found != len(names):
+                raise HTTPException(
+                    422, "Select registered players once or share with everyone."
+                )
         sealed = old["sealed_key"] if old and not clear else None
         if edit.api_key:
             if any(

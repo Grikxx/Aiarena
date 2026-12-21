@@ -22,14 +22,16 @@ def reserve(lease: Lease, maximum: int) -> UUID | None:
     with connect() as db:
         check_lease(db, lease)
         owner = db.execute(
-            """SELECT a.is_admin FROM matches m JOIN accounts a ON m.owner_id = a.id
+            """SELECT a.is_admin, a.username FROM matches m JOIN accounts a ON m.owner_id = a.id
                WHERE m.id = %s FOR SHARE OF a""",
             (lease.id,),
         ).fetchone()
         menu = catalog(db, lock=True)
         limits = menu.limits
         if spec:
-            current = menu.available("defender", admin=owner["is_admin"]).get(spec.provider)
+            current = menu.available(
+                "defender", admin=owner["is_admin"], username=owner["username"]
+            ).get(spec.provider)
             if current != spec.model_copy(update={"call_limit": limits.model_call_limit}):
                 raise ProviderUnavailable
             call = db.execute(

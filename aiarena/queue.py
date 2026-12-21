@@ -3,6 +3,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
+from aiarena import attempts
 from aiarena.arena.adaptive import ADAPTIVE
 from aiarena.arena.events import Event
 from aiarena.arena.match import QUICK, SUITE
@@ -30,8 +31,7 @@ class ProviderUnavailable(Exception):
     pass
 
 
-class QuotaExceeded(Exception):
-    pass
+QuotaExceeded = attempts.QuotaExceeded
 
 
 class LeaseLost(Exception):
@@ -79,7 +79,7 @@ def enqueue(
     with connect() as db:
         # Serialise admission for this owner, including requests with different keys.
         owner = db.execute(
-            "SELECT is_admin FROM accounts WHERE id = %s FOR UPDATE", (owner_id,)
+            "SELECT is_admin,username FROM accounts WHERE id = %s FOR UPDATE", (owner_id,)
         ).fetchone()
         previous = db.execute(
             """SELECT id, defence_id, listed, suite, provider FROM matches
@@ -104,7 +104,9 @@ def enqueue(
         budget = cfg.run_budget_micros
         if provider != "scripted":
             menu = catalog(db, lock=True)
-            inference = menu.available("defender", admin=owner["is_admin"]).get(provider)
+            inference = menu.available(
+                "defender", admin=owner["is_admin"], username=owner["username"]
+            ).get(provider)
             if inference is None or (free_only and inference.maximum):
                 raise ProviderUnavailable
             if suite == QUICK:
@@ -118,13 +120,7 @@ def enqueue(
         ).fetchone()
         if row is None:
             raise MissingDefence
-        used = db.execute(
-            """SELECT count(*) AS n FROM matches WHERE owner_id = %s
-               AND created_at >= date_trunc('day', now(), 'UTC')""",
-            (owner_id,),
-        ).fetchone()["n"]
-        if used >= cfg.daily_quota:
-            raise QuotaExceeded
+        attempts.consume(db, owner_id)
         match_id = db.execute(
             """INSERT INTO matches
                (owner_id, defence_id, request_key, listed, snapshot, suite, provider,
