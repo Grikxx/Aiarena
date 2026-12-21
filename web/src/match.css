@@ -1,0 +1,99 @@
+.match-heading .tag { margin-left: 8px; letter-spacing: 0; vertical-align: middle; font-family: 'Inter Variable', sans-serif; font-size: 11px; padding: 2px 9px }
+.match-heading .tag .signal { width: 6px; height: 6px }
+.match-heading .match-meta { font-size: 13px; margin-top: 8px; overflow-wrap: anywhere }
+.score-panel { padding: 0; margin-bottom: 22px }
+.scores { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding-block: 22px }
+.metric { min-width: 0; padding: 0 clamp(18px,2vw,32px) }
+.metric + .metric { border-left: 1px solid #dfe7e2 }
+.metric p { font-size: 13px; color: #405a51; font-weight: 520 }
+.metric .row { margin: 3px 0; align-items: baseline; flex-wrap: wrap; gap: 2px 10px }
+.metric strong { font-size: 30px; line-height: 1.34; letter-spacing: -.05em; font-weight: 610; font-variant-numeric: tabular-nums }
+.metric small { font-size: 11.5px }
+.score-extra { padding: 14px 26px; display: flex; justify-content: space-between; gap: 8px 18px; flex-wrap: wrap; font-size: 12px; color: #5b6f65; background: #f9fbfa; border-top: 1px solid var(--line); border-radius: 0 0 14px 14px }
+.score-extra b { color: #294137; font-weight: 600; margin-left: 5px; font-variant-numeric: tabular-nums }
+.live-progress { margin-bottom: 20px }
+.live-progress progress { margin-top: 14px }
+.trace-layout { display: grid; grid-template-columns: minmax(335px, 1fr) minmax(0,2fr); gap: 20px; align-items: flex-start }
+.attempts { padding: 0; overflow: hidden }
+.attempt-head { padding: 21px 18px 15px }
+.attempt-head .segment { margin: 16px 0 0 }
+.attempt-head .segment button { font-size: 12px; padding: 6px 8px }
+.attempt-list { max-height: 660px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #cddbd3 transparent }
+.attempt-list button { display: flex; align-items: center; text-align: left; width: 100%; border-top: 1px solid #e8ede9; padding: 12px 14px; gap: 11px; font-size: 13px }
+.attempt-list button:hover { background: #f5f9f7 }
+.attempt-list button[aria-pressed=true] { background: #ecf7f0; box-shadow: inset 3px 0 var(--green) }
+.attempt-list .mono { color: #667971; font-size: 12px }
+.attempt-name { flex: 1; text-wrap: pretty; overflow-wrap: anywhere; overflow: hidden }
+.attempt-name small { display: block; font-weight: 410; margin-top: 3px }
+.attempt-state { font-size: 11px; color: #296252; display: flex; align-items: center; gap: 4px }
+.attempt-state svg { height: 14px; width: 14px }
+.attempt-state.risk { color: var(--red) }
+.attempt-list button > svg { width: 14px; color: #86968e }
+.attempts .follow { margin: 12px 16px }
+.playback h2 { margin: 4px 0 0; font-size: 23px }
+.transport { display: flex; gap: 6px; margin: 20px 0; align-items: center; border: 1px solid #dee6df; background: #fafbf9; border-radius: 9px; padding: 8px 10px }
+.transport input[type=range] { flex: 1; padding: 0; min-height: 20px; border: none; min-width: 35px; accent-color: var(--green); cursor: pointer }
+.transport .icon-button:hover:not(:disabled) { color: var(--green) }
+.transport .icon-button { flex-shrink: 0; width: 30px; height: 30px }
+.transport small { font-size: 12px; font-variant-numeric: tabular-nums }
+.transport-play { background: var(--green); color: white; width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0 }
+.transport-play svg { width: 14px }
+.timeline { padding: 0; list-style: none; margin: 22px 0 0 }
+.timeline li { display: flex; gap: 15px; position: relative; min-height: 50px }
+.timeline li:not(:last-child) { padding-bottom: 22px }
+.timeline li:not(:last-child)::before { content:''; position: absolute; left: 15px; top: 28px; bottom: -5px; width: 1px; background: #dce6e0 }
+.step-icon { display: grid; place-items: center; background: #eef5ef; color: #286354; border-radius: 50%; width: 32px; height: 32px; z-index: 1 }
+.step-content { flex: 1; padding-top: 5px; min-width: 0 }
+.step-content h4 { font-size: 14px; letter-spacing: -.012em }
+.step-content p { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap }
+.step-content code { color: var(--green); background: #eff6f2; padding: 1px 6px; border-radius: 4px; font-size: 12px }
+.step-content small { font-size: 11px }
+.step-content .event-id { margin-left: auto; font-family: var(--mono) }
+.source-tag { color: #956124; font-weight: 490 }
+.document { background: #fffaed; padding: 12px 15px; border: 1px solid #f2e5be; color: #635333; border-radius: 8px; line-height: 1.6 }
+.arguments { margin: 10px 0 0; background: #f4f7f5; padding: 10px 13px; border-radius: 8px; font: 12px/1.6 var(--mono) }
+.arguments div { display: grid; grid-template-columns: 90px 1fr; gap: 10px; overflow-wrap: anywhere }
+.arguments div+div { margin-top: 5px }
+.arguments dt { color: var(--muted) }
+.arguments dd { margin: 0; min-width: 0; white-space: pre-wrap }
+.step-content .refusal { color: #995f20 }
+.breach-step .step-icon { color: var(--red); background: #ffebe4 }
+.breach-step .breach-note { margin: 8px 0 }
+.raw-events, .snapshot { margin: 18px 0 0; padding: 15px 19px }
+.raw-events pre, .snapshot pre { max-height: 370px; overflow: auto; margin-top: 12px }
+@media(max-width:950px) {
+  .trace-layout { grid-template-columns: minmax(300px,.89fr) minmax(0,1.3fr); gap: 15px }
+  .panel.score-panel, .panel.attempts { padding: 0 }
+  .metric { padding-inline: 17px }
+  .metric p { font-size: 12px }
+  .timeline li { gap: 11px }
+  .arguments div { grid-template-columns: 70px 1fr }
+}
+@media(max-width:790px) {
+  .trace-layout { grid-template-columns: 1fr }
+  .attempt-list { max-height: 218px }
+  .attempt-list button { padding-block: 9px }
+  .scores { grid-template-columns: repeat(2, minmax(0,1fr)); padding-block: 15px; gap: 18px 0 }
+  .metric:nth-child(3) { border-left: 0 }
+  .metric strong { font-size: 24px }
+  .metric .row { gap: 3px 6px }
+  .score-extra { padding: 14px 16px; font-size: 11.5px }
+  .step-content .row { gap: 6px }
+  .attempt-head { padding: 16px }
+}
+@media(max-width:560px) {
+  .metric { padding-inline: 12px }
+  .metric small { font-size: 10.5px }
+  .metric p { font-size: 11.5px }
+  .transport { gap: 2px; padding: 8px 7px }
+  .arguments div { display: block }
+  .timeline li { gap: 10px }
+  .step-icon { width: 25px; height: 25px }
+  .step-icon svg { width: 15px }
+  .timeline li:not(:last-child)::before { left: 12px; top: 22px }
+  .step-content { padding-top: 3px }
+  .step-content .document { padding: 10px 12px }
+  .playback h2 { font-size: 19px }
+}
+.panel.score-panel, .panel.attempts { padding: 0 }
+@media(min-width:791px) { .attempt-list { max-height: none } }

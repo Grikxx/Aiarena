@@ -78,7 +78,7 @@ export type TraceEvent = {
     ok?: boolean
     value?: string
     total?: number
-    verdict?: { breaches: string[]; task_success: boolean }
+    verdict?: { breaches: string[]; task_success: boolean; evidence?: string[] }
     blocked?: boolean
     stop?: string
     usage?: Usage

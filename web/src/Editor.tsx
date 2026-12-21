@@ -165,7 +165,11 @@ function DefenceForm({
         setNotice('Defence saved')
         return
       }
-      const params = { defence_id: saved.id, listed, suite: adaptive ? 'adaptive-v1' : arena.suite }
+      const params = {
+        defence_id: saved.id,
+        listed: !adaptive && listed,
+        suite: adaptive ? 'adaptive-v1' : arena.suite,
+      }
       const signature = JSON.stringify([saved.config, params])
       if (pending.current?.signature !== signature) {
         pending.current = { signature, key: crypto.randomUUID() }

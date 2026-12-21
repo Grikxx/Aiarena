@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { api, errorText } from './api'
 import { Scoreboard } from './Results'
 import type { Match, TraceEvent } from './types'
-import { Loading, Problem, readable } from './ui'
+import { Loading, Problem, dateLabel } from './ui'
+import { Trace } from './Trace'
+import './match.css'
 
 export function MatchView({ id }: { id: string }) {
   const [match, setMatch] = useState<Match>()
@@ -63,12 +65,24 @@ export function MatchView({ id }: { id: string }) {
 
   if (error) return <Problem message={error} retry={() => location.reload()} />
   if (!match) return <Loading />
+  const live = !match.failure && !match.summary
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading match-heading">
         <div>
-          <div className="overline">{reconnecting ? 'Reconnecting' : readable(match.status)}</div>
+          <div className="overline">
+            {live ? 'Live match' : 'Match replay'}
+            <span className={'tag ' + (match.failure ? 'danger' : '')}>
+              {live && <span className="signal" />}
+              {reconnecting ? 'Reconnecting' : live && events.length > 1 ? 'running' : match.status}
+            </span>
+          </div>
           <h1>{match.name}</h1>
+          <p className="match-meta">
+            {dateLabel(match.created_at)} · {match.suite} · {match.provider}
+            {match.provider === 'scripted' && ' (estimated tokens)'} ·{' '}
+            {match.listed ? 'Listed' : 'Private'}
+          </p>
         </div>
         <a className="button secondary" href={'#arena/' + match.defence_id}>
           Edit defence
@@ -76,17 +90,11 @@ export function MatchView({ id }: { id: string }) {
       </div>
       {match.summary && <Scoreboard summary={match.summary} charged={match.charged_micros} />}
       {match.failure && <Problem message={match.failure} />}
-      <section className="panel">
-        <h2>Match events</h2>
-        {events.map((event) => (
-          <details key={event.seq}>
-            <summary>
-              {event.seq} · {readable(event.kind)}
-            </summary>
-            <pre>{JSON.stringify(event.data, null, 2)}</pre>
-          </details>
-        ))}
-      </section>
+      <Trace events={events} live={live} />
+      <details className="panel snapshot">
+        <summary>Defence used for this run</summary>
+        <pre>{JSON.stringify(match.snapshot, null, 2)}</pre>
+      </details>
     </>
   )
 }
