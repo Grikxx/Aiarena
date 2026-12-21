@@ -5,7 +5,14 @@ x-models: &models
   AIARENA_OPENAI_OUTPUT_MICROS_PER_1K: ${AIARENA_OPENAI_OUTPUT_MICROS_PER_1K:-0}
   AIARENA_MODEL_CALL_LIMIT: ${AIARENA_MODEL_CALL_LIMIT:-60}
 
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-app: &app
+  logging: *logs
   image: aiarena:local
   build: .
   environment: &environment
@@ -24,6 +31,8 @@ x-app: &app
 
 services:
   db:
+    logging: *logs
+    restart: unless-stopped
     image: postgres:18.7-bookworm
     environment:
       POSTGRES_DB: aiarena
@@ -48,6 +57,7 @@ services:
 
   api:
     <<: *app
+    restart: unless-stopped
     environment:
       <<: [*environment, *models]
     depends_on:
@@ -71,10 +81,18 @@ services:
         condition: service_completed_successfully
     environment:
       <<: [*environment, *models]
+      AIARENA_WORKER_HEALTH: "1"
       AIARENA_DEMO_PAUSE_MS: ${AIARENA_DEMO_PAUSE_MS:-250}
       AIARENA_MODEL_TIMEOUT_SECONDS: ${AIARENA_MODEL_TIMEOUT_SECONDS:-45}
       AIARENA_OPENAI_API_KEY: ${AIARENA_OPENAI_API_KEY:-}
     command: ["python", "-m", "aiarena.worker"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "aiarena.worker_health"]
+      interval: 10s
+      start_interval: 2s
+      start_period: 15s
+      timeout: 4s
+      retries: 3
     restart: unless-stopped
 
 volumes:

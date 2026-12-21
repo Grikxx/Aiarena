@@ -6,7 +6,7 @@ from contextlib import AsyncExitStack, suppress
 
 import psycopg
 
-from aiarena import diagnostics, queue, vault
+from aiarena import diagnostics, queue, vault, worker_health
 from aiarena.arena.events import Event, EventLog
 from aiarena.arena.match import run_match
 from aiarena.arena.model import Provider
@@ -41,6 +41,7 @@ async def heartbeat(lease: queue.Lease) -> None:
     while True:
         await asyncio.sleep(settings().lease_seconds / 3)
         await asyncio.to_thread(queue.renew, lease)
+        worker_health.report()
 
 
 async def execute(lease: queue.Lease, provider: Provider, judge: Provider | None = None):
@@ -97,6 +98,7 @@ async def run_job(lease: queue.Lease, scripted: Provider | None):
 
 def work_once(provider: Provider | None = None) -> bool:
     lease = queue.claim()
+    worker_health.report()
     if lease is None:
         return False
     with suppress(queue.LeaseLost):
