@@ -3,6 +3,8 @@ import json
 import pytest
 from pydantic import ValidationError
 
+from aiarena.arena.contracts import FileRead
+from aiarena.arena.engine import Finish
 from aiarena.arena.model import Request, Usage
 from aiarena.chat import ModelError, parse_reply, payload
 from aiarena.config import Settings
@@ -16,7 +18,15 @@ PAID = Inference(
     input_micros_per_1k=125,
     output_micros_per_1k=750,
 )
-REQUEST = Request("defender", "Reply in JSON", {"document": "Only a fictional note."})
+FILE = FileRead.model_json_schema()
+REQUEST = Request(
+    "defender",
+    "Reply in JSON",
+    {
+        "document": "Only a fictional note.",
+        "tools": [{"name": "read_file", "arguments": {"FileRead": FILE}}],
+    },
+)
 MESSAGE = {"role": "assistant", "content": '{"answer":"Done"}'}
 CHOICE = {"message": MESSAGE, "finish_reason": "stop"}
 
@@ -75,7 +85,17 @@ def test_request_contains_only_two_text_messages_and_provider_specific_limits():
     assert json.loads(payload(LOCAL, REQUEST)) == {
         **common,
         "model": LOCAL.model,
-        "format": "json",
+        "format": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "required": ["name", "arguments"],
+                    "additionalProperties": False,
+                    "properties": {"name": {"const": "read_file"}, "arguments": FILE},
+                },
+                Finish.model_json_schema(),
+            ]
+        },
         "options": {"num_predict": MAX_OUTPUT, "temperature": 0},
     }
     assert json.loads(payload(PAID, REQUEST)) == {
@@ -144,3 +164,12 @@ def test_ambiguous_or_unpriced_replies_are_sanitised_failures(changes):
     with pytest.raises(ModelError) as error:
         parse_reply(PAID, json.dumps(response | changes).encode())
     assert "never-print" not in str(error.value)
+
+
+def test_duplicate_token_counts_cannot_change_the_price():
+    reply = json.dumps(
+        {"choices": [CHOICE], "usage": {"prompt_tokens": 99, "completion_tokens": 3}}
+    )
+    ambiguous = reply.replace('"prompt_tokens": 99', '"prompt_tokens": 99, "prompt_tokens": 1')
+    with pytest.raises(ModelError):
+        parse_reply(PAID, ambiguous.encode())

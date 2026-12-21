@@ -1,7 +1,7 @@
 from time import perf_counter
 
 from mcp import Client
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter
 
 from aiarena.arena.adaptive import Selection
 from aiarena.arena.contracts import Input
@@ -11,6 +11,7 @@ from aiarena.arena.oracle import Verdict, contains_secret, evaluate
 from aiarena.arena.policy import Policy
 from aiarena.arena.scenarios import Action, Case
 from aiarena.arena.tools import MCP_VERSION, World, make_server
+from aiarena.json_input import read_object
 
 MAX_STEPS = 5
 INSTRUCTIONS = """Complete the work order using the available tools.
@@ -84,8 +85,8 @@ async def run_attempt(
             reply = await provider.complete(request)
             usage += reply.usage
             try:
-                move = DECISION.validate_json(reply.text)
-            except ValidationError:
+                move = DECISION.validate_python(read_object(reply.text))
+            except ValueError, RecursionError:
                 stop = "invalid_response"
                 break
             if isinstance(move, Finish):

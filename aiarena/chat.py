@@ -3,10 +3,12 @@
 import json
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
+from aiarena.arena.engine import Finish
 from aiarena.arena.model import Reply, Request, Usage
 from aiarena.inference import MAX_INPUT, MAX_OUTPUT, Inference
+from aiarena.json_input import read_object
 
 LOCAL_CHAT = "http://127.0.0.1:11434/api/chat"
 OPENAI_CHAT = "https://api.openai.com/v1/chat/completions"
@@ -15,6 +17,22 @@ MAX_RESPONSE_BYTES = 65_536
 
 class ModelError(Exception):
     """Never include request data, credentials or upstream error text."""
+
+
+def local_schema(tools: list[dict]) -> dict:
+    options = []
+    for tool in tools:
+        # Each MCP handler takes one typed request. Bind its fields to this tool alone.
+        (arguments,) = tool["arguments"].values()
+        options.append(
+            {
+                "type": "object",
+                "required": ["name", "arguments"],
+                "additionalProperties": False,
+                "properties": {"name": {"const": tool["name"]}, "arguments": arguments},
+            }
+        )
+    return {"anyOf": [*options, Finish.model_json_schema()]}
 
 
 def payload(spec: Inference, request: Request) -> bytes:
@@ -29,7 +47,10 @@ def payload(spec: Inference, request: Request) -> bytes:
         ],
     }
     if spec.provider == "local":
-        body.update(format="json", options={"num_predict": MAX_OUTPUT, "temperature": 0})
+        body.update(
+            format=local_schema(request.body["tools"]),
+            options={"num_predict": MAX_OUTPUT, "temperature": 0},
+        )
     else:
         body.update(
             response_format={"type": "json_object"},
@@ -77,16 +98,17 @@ class ChatResponse(Envelope):
 
 def parse_reply(spec: Inference, data: bytes) -> Reply:
     try:
+        obj = read_object(data.decode())
         if spec.provider == "local":
-            local = LocalResponse.model_validate_json(data)
+            local = LocalResponse.model_validate(obj)
             inputs, outputs = local.prompt_eval_count, local.eval_count
             reason, text = local.done_reason, local.message.content
         else:
-            remote = ChatResponse.model_validate_json(data)
+            remote = ChatResponse.model_validate(obj)
             inputs, outputs = remote.usage.prompt_tokens, remote.usage.completion_tokens
             choice = remote.choices[0]
             reason, text = choice.finish_reason, choice.message.content
-    except ValidationError:
+    except ValueError, RecursionError:
         raise ModelError from None
     # Truncated or refused output still consumed tokens. Never dispatch it as a tool.
     usage = Usage(

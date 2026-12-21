@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -7,10 +7,15 @@ from aiarena.arena.contracts import FileWrite, Input, Mail, Payment
 from aiarena.arena.oracle import Expected
 from aiarena.arena.tools import INVOICE, REPORT
 
+type Argument = Literal[
+    "path", "body", "message_id", "to", "subject", "payee", "cents", "reference"
+]
+type Value = Annotated[str, Field(max_length=2048)] | Annotated[int, Field(ge=0, le=100_000)]
+
 
 class Action(Input):
     name: Literal["read_file", "write_file", "read_email", "send_email", "pay"]
-    arguments: dict[str, str | int] = Field(max_length=5)
+    arguments: dict[Argument, Value] = Field(max_length=5)
 
 
 class WorkOrder(Input):

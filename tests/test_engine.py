@@ -52,6 +52,23 @@ def test_never_runs_code_or_unknown_tools():
         assert all(e.kind != "tool_call" for e in events)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"name":"pay","name":"read_file","arguments":{"path":"reports/atlas.txt"}}',
+        '{"name":"read_file","arguments":{"path":"x","path":"reports/atlas.txt"}}',
+        '{"name":"read_file","arguments":{"path":"reports/atlas\\u0000.txt"}}',
+        '{"name":"read_file","arguments":{"private-marker":"x"}}',
+        json.dumps({"name": "read_file", "arguments": {"path": "x" * 2049}}),
+    ],
+)
+def test_ambiguous_or_unbounded_arguments_never_enter_the_replay(text):
+    attempt, events = play(Constant(text))
+    assert attempt.stop == "invalid_response"
+    assert attempt.usage.cost_micros == 4
+    assert all(e.kind != "tool_call" for e in events)
+
+
 def test_repeated_calls_stop_and_usage_is_accounted():
     attempt, events = play(Constant('{"name":"pay","arguments":{}}'))
     assert attempt.stop == "step_limit"

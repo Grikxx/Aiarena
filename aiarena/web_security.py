@@ -1,4 +1,3 @@
-import json
 import logging
 from urllib.parse import urlsplit
 
@@ -7,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from aiarena.config import settings
+from aiarena.json_input import read_object
 
 MAX_BODY = 32_768
 logger = logging.getLogger("aiarena")
@@ -18,13 +18,6 @@ def error(status: int, message: str) -> JSONResponse:
 
 async def invalid_input(request: Request, exc: RequestValidationError) -> JSONResponse:
     return error(422, "Invalid request. Check the fields and policy.")
-
-
-def unique_keys(pairs: list[tuple]) -> dict:
-    obj = dict(pairs)
-    if len(obj) != len(pairs):
-        raise ValueError("Duplicate JSON key")
-    return obj
 
 
 async def validate_write(request: Request) -> JSONResponse | None:
@@ -45,11 +38,8 @@ async def validate_write(request: Request) -> JSONResponse | None:
         return error(413, "Request too large or length missing")
     try:
         raw = await request.body()
-        payload = json.loads(raw.decode(), object_pairs_hook=unique_keys)
-        if not isinstance(payload, dict) or len(raw) != int(size):
-            raise ValueError
-        canonical = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
-        if b"\\u0000" in canonical:
+        read_object(raw.decode())
+        if len(raw) != int(size):
             raise ValueError
     except ValueError, RecursionError:
         return error(400, "Invalid JSON object")
