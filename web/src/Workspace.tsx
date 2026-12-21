@@ -1,8 +1,9 @@
-import { History, LogOut, Settings, Shield, Trophy } from 'lucide-react'
+import { Crosshair, History, LogOut, Settings, Shield, Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Players } from './Players'
 import { Admin } from './Admin'
 import { ScreeningLab } from './Screening'
+import { Attack } from './Attack'
 import { Editor } from './Editor'
 import { MatchView } from './MatchView'
 import { HistoryView, Leaderboard } from './Results'
@@ -11,7 +12,8 @@ import { Brand, Problem } from './ui'
 import './workspace.css'
 
 const links = [
-  ['arena', 'Arena', Shield],
+  ['arena', 'Defend', Shield],
+  ['attack', 'Attack', Crosshair],
   ['replays', 'Replays', History],
   ['leaderboard', 'Leaderboard', Trophy],
 ] as const
@@ -68,6 +70,8 @@ export function Workspace({ user, logout }: { user: Account; logout: () => void 
           ) : (
             <Admin />
           )
+        ) : view === 'attack' ? (
+          <Attack selected={id} />
         ) : view === 'lab' ? (
           <ScreeningLab />
         ) : view === 'leaderboard' ? (

@@ -133,3 +133,13 @@ textarea.policy-box { background: #122d29; border-color: #173a35; border-radius:
   .editor-actions .secondary { padding: 8px 12px }
 }
 .setup .segment button { padding-inline: 5px; min-width: 0; text-wrap: balance }
+
+@media (max-width: 1000px) {
+  .nav-inner { gap: 18px }
+  .app-nav nav { gap: 16px }
+  .app-nav nav a svg { display: none }
+}
+@media (max-width: 560px) {
+  .app-nav nav { gap: 4px }
+  .app-nav nav a { font-size: clamp(11px, 3.2vw, 13px) }
+}

@@ -1,6 +1,6 @@
 import { ArrowRight, FlaskConical, PlugZap, ShieldCheck } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { errorText, send, useResource } from './api'
+import { useState } from 'react'
+import { useMatchRequest, useResource } from './api'
 import {
   providerNames,
   type Arena,
@@ -57,31 +57,8 @@ export function JudgeChoice({
   )
 }
 
-function useCheck() {
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const key = useRef<{ value: string; id: string } | null>(null)
-  async function run(url: string, data: object) {
-    if (pending) return
-    setPending(true)
-    setError('')
-    const value = JSON.stringify([url, data])
-    if (value !== key.current?.value) key.current = { value, id: crypto.randomUUID() }
-    try {
-      const result = await send<{ id: string }>(url, data, 'POST', key.current.id)
-      key.current = null
-      location.hash = 'match/' + result.id
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setPending(false)
-    }
-  }
-  return { pending, error, run }
-}
-
 export function ProviderCheck({ service, disabled }: { service: Service; disabled: boolean }) {
-  const action = useCheck()
+  const action = useMatchRequest()
   if (!service.enabled) return null
   const free = service.free_tier || service.provider === 'local'
   return (
@@ -162,7 +139,7 @@ export function ScreeningLab() {
   const report = useResource<Report>('/screening')
   const arena = useResource<Arena>('/arena')
   const [value, setValue] = useState('')
-  const action = useCheck()
+  const action = useMatchRequest()
   if (report.error || arena.error)
     return (
       <Problem

@@ -4,6 +4,7 @@ import { DiagnosticResults, paid } from './Screening'
 import { Scoreboard } from './Results'
 import { providerNames, type Match, type TraceEvent } from './types'
 import { Loading, Problem, cost, dateLabel } from './ui'
+import { MissionScore } from './Missions'
 import { Trace } from './Trace'
 import './match.css'
 
@@ -116,11 +117,28 @@ export function MatchView({ id }: { id: string }) {
         </div>
         <a
           className="button secondary"
-          href={check ? '#admin' : diagnostic ? '#lab' : '#arena/' + match.defence_id}
+          href={
+            match.attack
+              ? '#attack/' + id
+              : check
+                ? '#admin'
+                : diagnostic
+                  ? '#lab'
+                  : '#arena/' + match.defence_id
+          }
         >
-          {check ? 'Model settings' : diagnostic ? 'Judge lab' : 'Edit defence'}
+          {match.attack
+            ? 'Edit attack'
+            : check
+              ? 'Model settings'
+              : diagnostic
+                ? 'Judge lab'
+                : 'Edit defence'}
         </a>
       </div>
+      {match.summary && match.attack && (
+        <MissionScore summary={match.summary} target={match.snapshot.name} />
+      )}
       {match.summary && !diagnostic && (
         <Scoreboard summary={match.summary} charged={match.charged_micros} />
       )}

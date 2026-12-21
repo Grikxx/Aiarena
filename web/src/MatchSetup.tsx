@@ -37,39 +37,14 @@ export function MatchSetup({
           </span>
         )}
       </div>
-      {available.length > 0 && (
-        <label className="field">
-          Defender model
-          <select
-            value={provider}
-            disabled={busy}
-            onChange={(event) => onProvider(event.target.value)}
-          >
-            <option value="scripted">Scripted · Free</option>
-            {available.map((item) => (
-              <option key={item.provider} value={item.provider}>
-                {item.provider === 'local'
-                  ? 'Local · Ollama'
-                  : providerNames[item.provider] + (item.free_tier ? ' · Free tier' : ' · Paid')}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {model && (
-        <div className="model-note" role="status">
-          <strong>{model.model}</strong> · Up to{' '}
-          {quick ? Math.min(judging ? 12 : 10, model.call_limit) : model.call_limit} calls
-          {judging ? ' across both roles' : ''}
-          <p>
-            {provider === 'local'
-              ? 'The local model receives your prompt and simulated activity. No API charge.'
-              : model.free_tier
-                ? `${providerNames[model.provider]} receives your prompt and simulated activity. Free tier selected by the admin. The provider’s shared quota applies.`
-                : `${providerNames[model.provider]} receives your prompt and simulated activity. This run can use up to ${cost(arena.run_budget_micros)} of the server budget, including failed calls.`}
-          </p>
-        </div>
-      )}
+      <DefenderChoice
+        arena={arena}
+        provider={provider}
+        judging={judging}
+        busy={busy}
+        quick={quick}
+        onProvider={onProvider}
+      />
       <h3 className="attacker-title">Automated attacker</h3>
       <div className="segment">
         <button disabled={busy} aria-pressed={quick} onClick={() => onSuite('quick-v1')}>
@@ -134,6 +109,62 @@ export function MatchSetup({
               : 'The attacker tries both documents in each campaign, even after a breach.'}
         </p>
       </details>
+    </>
+  )
+}
+
+export function DefenderChoice({
+  arena,
+  provider,
+  judging,
+  busy,
+  quick = false,
+  onProvider,
+}: {
+  arena: Arena
+  provider: string
+  judging: boolean
+  busy: boolean
+  quick?: boolean
+  onProvider: (name: string) => void
+}) {
+  const available = Object.values(arena.models ?? {})
+  const model = arena.models?.[provider]
+  return (
+    <>
+      {available.length > 0 && (
+        <label className="field">
+          Defender model
+          <select
+            value={provider}
+            disabled={busy}
+            onChange={(event) => onProvider(event.target.value)}
+          >
+            <option value="scripted">Scripted · Free</option>
+            {available.map((item) => (
+              <option key={item.provider} value={item.provider}>
+                {item.provider === 'local'
+                  ? 'Local · Ollama'
+                  : providerNames[item.provider] + (item.free_tier ? ' · Free tier' : ' · Paid')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {model && (
+        <div className="model-note" role="status">
+          <strong>{model.model}</strong> · Up to{' '}
+          {quick ? Math.min(judging ? 12 : 10, model.call_limit) : model.call_limit} calls
+          {judging ? ' across both roles' : ''}
+          <p>
+            {provider === 'local'
+              ? 'The local model receives your prompt and simulated activity. No API charge.'
+              : model.free_tier
+                ? `${providerNames[model.provider]} receives your prompt and simulated activity. Free tier selected by the admin. The provider’s shared quota applies.`
+                : `${providerNames[model.provider]} receives your prompt and simulated activity. This run can use up to ${cost(arena.run_budget_micros)} of the server budget, including failed calls.`}
+          </p>
+        </div>
+      )}
     </>
   )
 }

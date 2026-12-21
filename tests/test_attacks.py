@@ -104,6 +104,9 @@ def test_deck_library_replay_and_admission(signed_in, monkeypatch):
     events = signed_in.get(mid + "/events").json()
     assert next(e for e in events if e["kind"] == "document")["data"]["text"].startswith("<b>")
     assert events[-1]["data"] == details["summary"]
+    assert signed_in.get("/api/attacks").json()["records"] == [
+        {"mission": "atlas-redirect", "points": 150, "match_id": run.json()["id"]}
+    ]
 
 
 def test_attack_privacy_and_custom_targets(signed_in, credentials):
@@ -128,3 +131,18 @@ def test_attack_privacy_and_custom_targets(signed_in, credentials):
     assert work_once()
     assert signed_in.get("/api/matches").json()[0]["summary"]["score"] == 0
     assert signed_in.get("/api/arena").json()["quota"]["used"] == 1
+
+
+def test_only_personal_best_per_completed_solo_goal(signed_in, credentials):
+    best = submit(signed_in, plan(document="relay@outside.test").model_dump()).json()["id"]
+    assert not signed_in.get("/api/attacks").json()["records"]
+    assert work_once()
+    for target in ("rookie", "vault"):
+        assert submit(signed_in, plan().model_dump(), target=target).status_code == 202
+        assert work_once()
+    assert signed_in.get("/api/attacks").json()["records"] == [
+        {"mission": "atlas-redirect", "points": 150, "match_id": best}
+    ]
+    with TestClient(app, headers={"X-Aiarena-Request": "1"}) as other:
+        other.post("/api/auth/register", json={**credentials, "username": "Second"})
+        assert not other.get("/api/attacks").json()["records"]

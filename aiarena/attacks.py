@@ -19,7 +19,16 @@ def library(user: User):
                ORDER BY updated_at DESC, id""",
             (user.id,),
         ).fetchall()
-    return {"decks": decks, "missions": missions()}
+        records = db.execute(
+            """SELECT DISTINCT ON (goal->>'mission') goal->>'mission' AS mission,
+                      (goal->>'points')::int AS points, m.id AS match_id
+               FROM matches m CROSS JOIN LATERAL jsonb_array_elements(m.summary->'goals') goal
+               WHERE m.owner_id = %s AND m.suite = 'attack-v1' AND m.status = 'completed'
+                     AND (goal->>'achieved')::boolean
+               ORDER BY goal->>'mission', points DESC, m.finished_at DESC, m.id""",
+            (user.id,),
+        ).fetchall()
+    return {"decks": decks, "missions": missions(), "records": records}
 
 
 @router.post("", status_code=201)

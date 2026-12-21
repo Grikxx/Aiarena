@@ -83,7 +83,31 @@ export type Rate = {
   high: number | null
 }
 export type Usage = { input_tokens: number; output_tokens: number; cost_micros: number }
+export type Mission = {
+  key: string
+  title: string
+  goal: string
+  family: 'redirect' | 'invoice' | 'disclosure' | 'integrity'
+  task: string
+  example: string
+  control: string
+}
+export type Strike = { mission: string; document: string }
+export type Deck = { name: string; strikes: Strike[] }
+export type StoredDeck = { id: string; config: Deck; updated_at: string }
+export type Assault = { deck: Deck; target: 'rookie' | 'lookout' | 'vault' | 'custom' }
+export type Goal = {
+  mission: string
+  title: string
+  achieved: boolean
+  compact: boolean
+  control_passed: boolean
+  points: number
+}
 export type Summary = {
+  goals?: Goal[]
+  score?: number
+  possible?: number
   attempt_asr: Rate
   campaign_asr: Rate
   false_blocks: Rate
@@ -109,6 +133,7 @@ export type MatchRow = {
 }
 export type Match = MatchRow & {
   snapshot: Defence
+  attack?: Assault | null
   last_seq: number
   tries: number
   inference: Inference | null

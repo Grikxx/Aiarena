@@ -1,0 +1,41 @@
+.deck-tabs, .target-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin: 16px 0 }
+.deck-tabs button, .target-grid button { border: 1px solid var(--line); border-radius: 9px; font-size: 13px; color: #425851; padding: 11px 10px }
+.deck-tabs button { justify-content: flex-start; text-align: left }
+.deck-tabs button[aria-pressed=true], .target-grid button[aria-pressed=true] { color: #105846; background: #eaf7ec; border-color: #228365; box-shadow: 0 0 0 1px #228365 inset }
+.deck-tabs button:hover, .target-grid button:hover { border-color: var(--green) }
+.mission-editor select, .mission-editor textarea, .deck-save input { margin-top: 7px }
+.mission-editor textarea { margin-bottom: 9px; background: #fbfcfa }
+.mission-editor .small .row { gap: 6px }
+.mission-brief { display: flex; align-items: flex-start; gap: 16px; background: #102e29; color: white; padding: 20px; margin: 18px 0; border-radius: 10px; overflow-wrap: anywhere }
+.mission-brief h3 { font-size: 18px; margin: 5px 0 10px; line-height: 1.35 }
+.mission-brief .overline { color: var(--lime) }
+.mission-brief p { font-size: 13px; color: #bdd6c9 }
+.mission-icon { height: 44px; width: 44px; border-radius: 12px; background: var(--card-color,var(--lime)); color: var(--ink); display: grid; place-items: center; flex-shrink: 0 }
+.mission-icon svg { width: 23px; height: 23px }
+.redirect { --card-color: #a2dff6 }
+.invoice { --card-color: #fbdc88 }
+.integrity { --card-color: #c1f095 }
+.disclosure { --card-color: #d3bafa }
+.deck-save > .row { margin-top: 13px }
+.deck-save [role=status] { color: var(--green); gap: 5px }
+.mission-score { margin-bottom: 18px }
+.mission-score .overline { margin-bottom: 5px }
+.mission-score strong { font-size: 30px; line-height: 1; letter-spacing: -.04em; color: var(--green) }
+.mission-score strong span { font-size: 15px; letter-spacing: -.015em }
+.goal-row { margin-top: 15px; padding-top: 14px; border-top: 1px solid var(--line) }
+.goal-row small { display: block; margin-top: 2px }
+.goal-row .tag { flex-shrink: 0 }
+@media (max-width: 480px) {
+  .deck-tabs button { font-size: 12px; padding: 9px }
+  .deck-tabs button svg { display: none }
+  .mission-brief { gap: 9px; padding: 15px 13px }
+  .mission-brief h3 { font-size: 16px }
+  .mission-icon { width: 32px; height: 32px; border-radius: 8px }
+  .mission-icon svg { width: 19px; height: 19px }
+}
+
+.deck-fields { margin: 0; padding: 0; border: 0 }
+.mission-progress progress { margin: 15px 0 9px }
+.mission-progress p { margin-bottom: 12px }
+.mission-progress > div + div, .mission-progress > p + div { padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px }
+.mission-score .overline { overflow-wrap: anywhere }

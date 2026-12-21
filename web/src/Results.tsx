@@ -90,7 +90,7 @@ export function HistoryView() {
       ) : (
         <section className="panel table-panel">
           <div className="history-row table-heading">
-            <span>Defence</span>
+            <span>Run</span>
             <span>Outcome</span>
             <span>Attack success</span>
             <span>Utility</span>
@@ -103,31 +103,43 @@ export function HistoryView() {
                 <strong>{row.name}</strong>
                 <small>
                   {dateLabel(row.created_at)} ·{' '}
-                  {row.suite === 'screen-v1'
-                    ? 'Lab'
-                    : row.suite === 'probe-v1'
-                      ? 'Check'
-                      : row.suite === 'quick-v1'
-                        ? 'Quick'
-                        : row.suite.startsWith('adaptive')
-                          ? 'Adaptive'
-                          : 'Fixed'}{' '}
-                  · {row.defence_id || !row.judge_provider ? row.provider : ''}
+                  {row.suite === 'attack-v1'
+                    ? 'Attack'
+                    : row.suite === 'screen-v1'
+                      ? 'Lab'
+                      : row.suite === 'probe-v1'
+                        ? 'Check'
+                        : row.suite === 'quick-v1'
+                          ? 'Quick'
+                          : row.suite.startsWith('adaptive')
+                            ? 'Adaptive'
+                            : 'Fixed'}{' '}
+                  ·{' '}
+                  {row.defence_id || row.suite === 'attack-v1' || !row.judge_provider
+                    ? row.provider
+                    : ''}
                   {row.judge_provider
-                    ? (row.defence_id ? ' + ' : '') + row.judge_provider + ' judge'
+                    ? (row.defence_id || row.suite === 'attack-v1' ? ' + ' : '') +
+                      row.judge_provider +
+                      ' judge'
                     : ''}
                 </small>
               </span>
               <span>
                 <span
                   className={
-                    'tag ' + (row.failure || row.summary?.attempt_asr.count ? 'danger' : '')
+                    'tag ' +
+                    (row.failure || (!row.summary?.goals && row.summary?.attempt_asr.count)
+                      ? 'danger'
+                      : '')
                   }
                 >
-                  {row.summary && row.defence_id
-                    ? row.summary.attempt_asr.count +
-                      (row.summary.attempt_asr.count === 1 ? ' breach' : ' breaches')
-                    : readable(row.status)}
+                  {row.summary?.goals
+                    ? row.summary.score + ' pts'
+                    : row.summary && row.defence_id
+                      ? row.summary.attempt_asr.count +
+                        (row.summary.attempt_asr.count === 1 ? ' breach' : ' breaches')
+                      : readable(row.status)}
                 </span>
               </span>
               <span className="number">

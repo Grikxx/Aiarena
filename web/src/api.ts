@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export class ApiError extends Error {
   status: number
@@ -45,11 +45,12 @@ export function errorText(error: unknown) {
     : 'Could not reach Aiarena. Check your connection and retry.'
 }
 
-export function useResource<T>(path: string) {
+export function useResource<T>(path: string | null) {
   const [data, setData] = useState<T>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   useEffect(() => {
+    if (!path) return
     const controller = new AbortController()
     setError('')
     api<T>(path, { signal: controller.signal })
@@ -62,4 +63,27 @@ export function useResource<T>(path: string) {
     return () => controller.abort()
   }, [path, revision])
   return { data, error, retry: () => setRevision((n) => n + 1) }
+}
+
+export function useMatchRequest() {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const key = useRef<{ value: string; id: string } | null>(null)
+  async function run(url: string, data: object) {
+    if (pending) return
+    setPending(true)
+    setError('')
+    const value = JSON.stringify([url, data])
+    if (value !== key.current?.value) key.current = { value, id: crypto.randomUUID() }
+    try {
+      const result = await send<{ id: string }>(url, data, 'POST', key.current.id)
+      key.current = null
+      location.hash = 'match/' + result.id
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setPending(false)
+    }
+  }
+  return { pending, error, run }
 }
