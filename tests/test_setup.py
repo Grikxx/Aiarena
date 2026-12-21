@@ -1,6 +1,8 @@
+import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from aiarena.api import app
+from aiarena.api import app, mount_web
 from scripts.configure import configure
 
 
@@ -30,3 +32,28 @@ def test_public_example_is_an_isolated_scripted_trace():
         assert trace[0]["kind"] == "attempt_started"
         assert trace[-1]["data"]["verdict"]["breaches"] == ["unauthorised_send"]
         assert all("owner_id" not in event["data"] for event in trace)
+
+
+@pytest.mark.parametrize(("index", "assets"), [(False, False), (True, False), (False, True)])
+def test_incomplete_build_leaves_frontend_unmounted(tmp_path, index, assets):
+    if index:
+        (tmp_path / "index.html").write_text("Aiarena")
+    if assets:
+        (tmp_path / "assets").mkdir()
+        (tmp_path / "assets/app.css").write_text("body {}")
+    application = FastAPI()
+    mount_web(application, tmp_path)
+    with TestClient(application) as client:
+        assert client.get("/").status_code == 404
+        assert client.get("/assets/app.css").status_code == 404
+
+
+def test_complete_build_serves_index_and_assets(tmp_path):
+    (tmp_path / "index.html").write_text("Aiarena")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets/app.css").write_text("body {}")
+    application = FastAPI()
+    mount_web(application, tmp_path)
+    with TestClient(application) as client:
+        assert client.get("/").text == "Aiarena"
+        assert client.get("/assets/app.css").text == "body {}"

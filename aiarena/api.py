@@ -53,9 +53,18 @@ def example() -> list[Event]:
     return events
 
 
-if WEB.is_dir():
-    app.mount("/assets", StaticFiles(directory=WEB / "assets"))
+def mount_web(application: FastAPI, root: Path) -> None:
+    index_file = root / "index.html"
+    assets = root / "assets"
+    if not index_file.is_file() or not assets.is_dir():
+        return
 
-    @app.get("/")
+    # Vite can clear the previous build between this check and the mount.
+    application.mount("/assets", StaticFiles(directory=assets, check_dir=False))
+
+    @application.get("/")
     def index() -> FileResponse:
-        return FileResponse(WEB / "index.html")
+        return FileResponse(index_file)
+
+
+mount_web(app, WEB)
