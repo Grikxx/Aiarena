@@ -1,0 +1,17 @@
+**
+!pyproject.toml
+!uv.lock
+!parapet/
+!parapet/**
+!web/
+!web/src/
+!web/src/**
+!web/public/
+!web/public/**
+!web/index.html
+!web/package.json
+!web/package-lock.json
+!web/tsconfig.json
+!web/vite.config.ts
+**/__pycache__/
+**/*.pyc
