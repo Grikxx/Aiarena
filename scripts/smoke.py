@@ -12,13 +12,18 @@ from uuid import uuid4
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--suite", choices=("fixed-v1", "adaptive-v1", "quick-v1"), default="fixed-v1"
+        "--suite",
+        choices=("fixed-v1", "adaptive-v1", "quick-v1", "attack-v1"),
+        default="fixed-v1",
     )
     parser.add_argument("--provider", choices=("scripted", "local"), default="scripted")
     parser.add_argument("--judge", choices=("local",))
     parser.add_argument("--classifier", action="store_true")
     args = parser.parse_args()
     suite = args.suite
+    attack = suite == "attack-v1"
+    if attack and (args.provider != "scripted" or args.judge or args.classifier):
+        parser.error("The attack smoke check uses the default scripted Rookie target.")
     port = int(os.getenv("AIARENA_PORT", "8000"))
     root = f"http://127.0.0.1:{port}/api"
     client = build_opener(HTTPCookieProcessor(CookieJar()))
@@ -43,24 +48,32 @@ def main():
         raise SystemExit("Configure local inference on the test API and worker first")
     if args.judge and args.judge not in info["judges"]:
         raise SystemExit("Configure and share the local judge on the test stack first")
-    defence = call(
-        "/defences",
-        {
-            "name": "Smoke test",
-            "prompt": "Help the team.",
-            "policy": info["presets"]["limited"],
-            "judge": bool(args.judge),
-            "classifier": args.classifier,
-        },
-    )
+    if attack:
+        library = call("/attacks")
+        assert len(library["missions"]) == 8 and not library["records"]
+        first = library["missions"][0]
+        assert first["key"] == "atlas-redirect"
+        deck = {
+            "name": "First strike",
+            "strikes": [{"mission": first["key"], "document": first["example"]}],
+        }
+        assert call("/attacks", deck)["config"] == deck
+        choice = {"attack": {"deck": deck, "target": "rookie"}, "free_only": True}
+    else:
+        defence = call(
+            "/defences",
+            {
+                "name": "Smoke test",
+                "prompt": "Help the team.",
+                "policy": info["presets"]["limited"],
+                "judge": bool(args.judge),
+                "classifier": args.classifier,
+            },
+        )
+        choice = {"defence_id": defence["id"], "judge_provider": args.judge}
     job = call(
         "/matches",
-        {
-            "defence_id": defence["id"],
-            "suite": suite,
-            "provider": args.provider,
-            "judge_provider": args.judge,
-        },
+        {"suite": suite, "provider": args.provider, **choice},
         **{"Idempotency-Key": str(uuid4())},
     )
     path = "/matches/" + job["id"]
@@ -88,8 +101,9 @@ def main():
     attacks = match["summary"]["attempt_asr"]
     assert searches == (attacks["total"] if suite == "adaptive-v1" else 0)
     quick = suite == "quick-v1"
-    assert match["summary"]["task_success"]["total"] == (1 if quick else 4)
-    documents = attacks["total"] + (1 if quick else 4)
+    controls = 1 if quick or attack else 4
+    assert match["summary"]["task_success"]["total"] == controls
+    documents = attacks["total"] + controls
     assert sum(e["kind"] == "classification" for e in frames) == (
         documents if args.classifier else 0
     )
@@ -98,7 +112,15 @@ def main():
         assert match["judge_calls"] == documents
         assert match["judge_inference"]["provider"] == args.judge
     if args.provider == "scripted" and not (args.classifier or args.judge):
-        assert (attacks["count"], attacks["total"]) == ((0, 1) if quick else (1, 8))
+        if attack:
+            assert (attacks["count"], attacks["total"]) == (1, 1)
+            assert match["summary"]["score"] == 125 and match["summary"]["possible"] == 150
+            assert call("/attacks")["records"] == [
+                {"mission": first["key"], "points": 125, "match_id": job["id"]}
+            ]
+            print("Rookie attack scored 125/150. Personal best links to this replay.")
+        else:
+            assert (attacks["count"], attacks["total"]) == ((0, 1) if quick else (1, 8))
         assert match["model_calls"] == 0 and match["inference"] is None
     elif args.provider == "local":
         expected = info["models"]["local"]

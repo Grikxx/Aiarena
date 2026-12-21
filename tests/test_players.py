@@ -55,7 +55,7 @@ def test_directory_is_private_searchable_and_paginated(admin, client, credential
 
 
 def test_unlimited_is_a_role_not_a_name(admin, client, credentials, monkeypatch):
-    register(client, credentials, "grikxx")
+    register(client, credentials, "admin")
     monkeypatch.setenv("AIARENA_DAILY_QUOTA", "0")
     settings.cache_clear()
     assert submit(client).status_code == 429
