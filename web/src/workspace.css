@@ -24,7 +24,7 @@ header.app-nav { background: #0d302b; color: white }
 .stack { display: flex; flex-direction: column; gap: 20px; min-width: 0 }
 .panel h2 svg, .setup h3 svg { color: var(--green); width: 20px; height: 20px }
 .field { display: block; margin-top: 19px }
-.field input, .field textarea { margin-top: 7px }
+.field input, .field textarea, .field select { margin-top: 7px }
 .field .mono { font-size: 11px }
 .field textarea { min-height: 103px }
 details { margin-top: 14px; color: var(--muted); font-size: 12.5px; line-height: 1.6 }
@@ -43,7 +43,10 @@ textarea.policy-box { background: #122d29; border-color: #173a35; border-radius:
 .tag::first-letter { text-transform: uppercase }
 .tag .signal { background: #17986b; flex-shrink: 0 }
 .tag.danger { color: var(--red); border-color: #f4d9d1; background: #fff3ef }
-.setup .segment { margin: 23px 0 }
+.model-note { margin-top: 10px; padding: 12px 14px; border-radius: 8px; background: #f3f6f4; font-size: 12px; overflow-wrap: anywhere }
+.model-note p { margin-top: 4px }
+.attacker-title { margin-top: 21px; color: #2c423a; font-size: 13px; letter-spacing: 0; font-weight: 580 }
+.setup .segment { margin: 8px 0 20px }
 .suite-counts { display: grid; grid-template-columns: repeat(3,1fr); margin-bottom: 17px; text-align: center }
 .suite-counts > div + div { border-left: 1px solid #dfe6e2 }
 .suite-counts strong { font-size: 25px; display: block; letter-spacing: -.05em; font-weight: 590; line-height: 1.25 }

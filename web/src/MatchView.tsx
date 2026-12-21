@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, errorText } from './api'
 import { Scoreboard } from './Results'
 import type { Match, TraceEvent } from './types'
-import { Loading, Problem, dateLabel } from './ui'
+import { Loading, Problem, cost, dateLabel } from './ui'
 import { Trace } from './Trace'
 import './match.css'
 
@@ -80,9 +80,21 @@ export function MatchView({ id }: { id: string }) {
           <h1>{match.name}</h1>
           <p className="match-meta">
             {dateLabel(match.created_at)} · {match.suite} · {match.provider}
-            {match.provider === 'scripted' && ' (estimated tokens)'} ·{' '}
+            {match.inference ? ' · ' + match.inference.model : ' (estimated tokens)'} ·{' '}
             {match.listed ? 'Listed' : 'Private'}
           </p>
+          {match.inference && !live && (
+            <p className="match-meta">
+              {match.model_calls} of {match.inference.call_limit} model calls used
+              {match.provider === 'openai' && (
+                <>
+                  {' · '}
+                  {cost(match.charged_micros)} of {cost(match.budget_micros)} used or reserved at
+                  the configured rates
+                </>
+              )}
+            </p>
+          )}
         </div>
         <a className="button secondary" href={'#arena/' + match.defence_id}>
           Edit defence
@@ -95,6 +107,19 @@ export function MatchView({ id }: { id: string }) {
         <summary>Defence used for this run</summary>
         <pre>{JSON.stringify(match.snapshot, null, 2)}</pre>
       </details>
+      {match.inference && (
+        <details className="panel snapshot">
+          <summary>Model settings for this run</summary>
+          <pre>{JSON.stringify(match.inference, null, 2)}</pre>
+          {match.provider === 'openai' && (
+            <p>
+              Rates are in microdollars per thousand tokens. The budget includes all worker tries. A
+              call with unknown usage keeps its full reservation. Check the provider for the final
+              bill.
+            </p>
+          )}
+        </details>
+      )}
     </>
   )
 }

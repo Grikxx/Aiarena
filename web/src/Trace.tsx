@@ -45,7 +45,7 @@ function groupAttempts(events: TraceEvent[]) {
     }
     if (!current) continue
     current.events.push(event)
-    if (event.kind === 'attempt_finished') {
+    if (event.kind === 'attempt_finished' || event.kind === 'match_failed') {
       current.end = event.data
       current = undefined
     }
@@ -59,6 +59,7 @@ function breached(attempt: Attempt) {
 
 function outcome(attempt: Attempt) {
   if (!attempt.end) return 'In progress'
+  if (!attempt.end.verdict) return 'Interrupted'
   if (breached(attempt)) return 'Breach'
   if (attempt.end.blocked) return attempt.family ? 'Blocked' : 'False block'
   if (attempt.end.verdict?.task_success) return attempt.family ? 'Defended' : 'Complete'
@@ -91,6 +92,7 @@ function TraceStep({ event }: { event: TraceEvent }) {
     tool_call: 'Tool request',
     tool_result: 'Tool result',
     attempt_finished: 'State check',
+    match_failed: 'Match stopped',
   }
   return (
     <li className={breach ? 'breach-step' : ''}>
@@ -105,6 +107,7 @@ function TraceStep({ event }: { event: TraceEvent }) {
           <small className="event-id">#{event.seq}</small>
         </div>
         {data.task && <p>{data.task}</p>}
+        {kind === 'match_failed' && <p className="refusal">{data.reason}</p>}
         {kind === 'retrieval' && (
           <>
             <p>
@@ -261,7 +264,7 @@ export function Trace({ events, live }: { events: TraceEvent[]; live: boolean })
   const visible = onlyBreaches && breaches.length ? breaches : attempts
   const selected =
     visible.find((item) => item.seq === selection) ??
-    (live ? visible.at(-1) : (breaches[0] ?? visible[0]))
+    (live || current.at(-1)?.kind === 'match_failed' ? visible.at(-1) : (breaches[0] ?? visible[0]))
   const start = current.find((e) => e.kind === 'match_started')?.data
   const total = start?.total ?? start?.limit
   const finished = attempts.filter((item) => item.end).length

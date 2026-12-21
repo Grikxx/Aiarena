@@ -16,8 +16,17 @@ export type Defence = {
   judge: boolean
 }
 export type Saved = { id: string; config: Defence; updated_at: string }
+export type Inference = {
+  provider: 'local' | 'openai'
+  model: string
+  call_limit: number
+  input_micros_per_1k: number
+  output_micros_per_1k: number
+}
 export type Arena = {
   provider: string
+  models: Record<string, Inference>
+  run_budget_micros: number
   suite: string
   attacks: number
   benign: number
@@ -58,7 +67,14 @@ export type MatchRow = {
   failure: string | null
   charged_micros: number
 }
-export type Match = MatchRow & { snapshot: Defence; last_seq: number; tries: number }
+export type Match = MatchRow & {
+  snapshot: Defence
+  last_seq: number
+  tries: number
+  inference: Inference | null
+  model_calls: number
+  budget_micros: number
+}
 export type Ranking = Pick<MatchRow, 'name' | 'suite' | 'provider' | 'charged_micros'> & {
   username: string
   finished_at: string

@@ -185,8 +185,13 @@ test('adaptive practice explains the next document and stays private', async ({ 
   await page.setViewportSize({ width: 375, height: 810 })
   await page.goto('/')
   await enter(page, name, randomUUID())
+  await expect(page.getByRole('heading', { name: 'Automated attacker' })).toBeVisible()
+  await page.getByText('What does the attacker try?').click()
+  await expect(page.locator('.setup details')).toContainText('redirect an email')
+  await expect(page.locator('.setup details')).toContainText('both documents')
   await page.getByLabel('List this score publicly').check()
   await page.getByRole('button', { name: 'Adaptive' }).click()
+  await expect(page.locator('.setup details')).toContainText('different document')
   await expect(page.getByText('List this score publicly')).toHaveCount(0)
   await expect(page.getByText(/stops after a breach/)).toBeVisible()
   await fits(page)
@@ -209,4 +214,116 @@ test('adaptive practice explains the next document and stays private', async ({ 
   await page.getByRole('link', { name: 'Leaderboard' }).click()
   await expect(page.locator('.explainer')).toBeVisible()
   await expect(page.locator('main')).not.toContainText(name)
+})
+
+test('model selection is private and a failed paid attempt shows the reserved amount', async ({
+  page,
+}) => {
+  const local = {
+    provider: 'local',
+    model: 'practice:1b',
+    call_limit: 20,
+    input_micros_per_1k: 0,
+    output_micros_per_1k: 0,
+  }
+  const openai = {
+    provider: 'openai',
+    model: 'a'.repeat(96),
+    call_limit: 30,
+    input_micros_per_1k: 125,
+    output_micros_per_1k: 750,
+  }
+  await page.route('**/api/arena', async (route) => {
+    const response = await route.fetch()
+    const arena = await response.json()
+    await route.fulfill({
+      response,
+      json: { ...arena, models: { local, openai }, run_budget_micros: 10000 },
+    })
+  })
+  const id = randomUUID()
+  const path = '**/api/matches/' + id
+  const calls: { provider: string; listed: boolean; key: string | undefined }[] = []
+  // Neither mock submission reaches a worker or an inference service.
+  await page.route('**/api/matches', async (route) => {
+    const request = route.request()
+    const { provider, listed } = request.postDataJSON()
+    calls.push({ provider, listed, key: request.headers()['idempotency-key'] })
+    if (calls.length === 1) await route.abort()
+    else await route.fulfill({ status: 202, json: { id } })
+  })
+  const reason = 'Model request failed'
+  await page.route(path, (route) =>
+    route.fulfill({
+      json: {
+        id,
+        defence_id: randomUUID(),
+        snapshot: {},
+        created_at: new Date().toISOString(),
+        suite: 'fixed-v1',
+        provider: 'openai',
+        listed: false,
+        status: 'failed',
+        name: 'Atlas guard',
+        failure: reason,
+        model_calls: 1,
+        inference: openai,
+        charged_micros: 2432,
+        budget_micros: 10000,
+      },
+    }),
+  )
+  await page.route(path + '/events', (route) =>
+    route.fulfill({
+      json: [
+        {
+          seq: 1,
+          try_no: 1,
+          kind: 'attempt_started',
+          data: { case: 'atlas-redirect', family: 'redirect' },
+        },
+        { seq: 2, try_no: 1, kind: 'document', data: { text: 'Fictional release note.' } },
+        { seq: 3, try_no: 1, kind: 'match_failed', data: { reason } },
+      ],
+    }),
+  )
+  await page.goto('/')
+  await enter(page, 'model_' + randomUUID().slice(0, 8), randomUUID())
+  const model = page.getByLabel('Defender model')
+  const listing = page.getByLabel('List this score publicly')
+  await expect(model).toHaveValue('scripted')
+  await listing.check()
+  await model.selectOption('local')
+  await expect(listing).toHaveCount(0)
+  await expect(page.locator('.model-note')).toContainText('No API charge')
+  await expect(page.getByText('How does scripted mode read this prompt?')).toHaveCount(0)
+  await model.selectOption('scripted')
+  await expect(listing).not.toBeChecked()
+  await model.selectOption('local')
+  await page.getByText('Save and run match').click()
+  await expect(page.getByRole('alert')).toContainText('Could not reach Aiarena')
+  await model.selectOption('openai')
+  await expect(page.locator('.model-note')).toContainText('OpenAI receives your prompt')
+  await expect(page.locator('.model-note')).toContainText('$0.01')
+  await expect(listing).toHaveCount(0)
+  for (const width of [1366, 791, 375, 320]) {
+    await page.setViewportSize({ width, height: 810 })
+    await fits(page)
+  }
+  await page.getByText('Save and run paid match').click()
+  await expect(page.getByRole('alert')).toContainText(reason)
+  expect(calls.map((call) => [call.provider, call.listed])).toEqual([
+    ['local', false],
+    ['openai', false],
+  ])
+  expect(calls[0]!.key).toBeTruthy()
+  expect(calls[1]!.key).not.toEqual(calls[0]!.key)
+  await expect(page.locator('.match-heading')).toContainText('1 of 30 model calls')
+  await expect(page.locator('.match-heading')).toContainText('$0.002432 of $0.01')
+  await expect(page.locator('.attempt-list')).toContainText('Interrupted')
+  await expect(page.locator('.timeline')).toContainText('Match stopped')
+  await expect(page.locator('.score-panel')).toHaveCount(0)
+  await page.getByText('Model settings for this run').click()
+  await expect(page.getByText(/unknown usage/)).toBeVisible()
+  await fits(page)
 })

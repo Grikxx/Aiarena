@@ -9,9 +9,9 @@ import {
   Plus,
   Save,
   Shield,
-  SlidersHorizontal,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { MatchSetup } from './MatchSetup'
 import { errorText, send, useResource } from './api'
 import type { Arena, Defence, Policy, Saved } from './types'
 import { Loading, Problem } from './ui'
@@ -103,6 +103,8 @@ function DefenceForm({
   const [raw, setRaw] = useState(formatPolicy(draft.policy))
   const [listed, setListed] = useState(false)
   const [adaptive, setAdaptive] = useState(false)
+  const [provider, setProvider] = useState(arena.provider)
+  const canList = !adaptive && provider === 'scripted'
   const [busy, setBusy] = useState<'save' | 'run'>()
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -124,6 +126,7 @@ function DefenceForm({
     setError('')
     setNotice('')
     setListed(false)
+    setProvider(arena.provider)
     pending.current = null
   }
 
@@ -167,7 +170,8 @@ function DefenceForm({
       }
       const params = {
         defence_id: saved.id,
-        listed: !adaptive && listed,
+        listed: canList && listed,
+        ...(provider === 'scripted' ? {} : { provider }),
         suite: adaptive ? arena.adaptive.suite : arena.suite,
       }
       const signature = JSON.stringify([saved.config, params])
@@ -248,7 +252,7 @@ function DefenceForm({
                 onChange={(e) => edit({ prompt: e.target.value })}
               />
             </div>
-            {arena.provider === 'scripted' && (
+            {provider === 'scripted' && (
               <details>
                 <summary>How does scripted mode read this prompt?</summary>
                 <p>
@@ -342,50 +346,20 @@ function DefenceForm({
         </div>
         <aside className="stack">
           <section className="panel setup">
-            <div className="row between">
-              <h2 className="row">
-                <SlidersHorizontal />
-                Match setup
-              </h2>
-              <span className="tag">
-                <span className="signal" />
-                {arena.provider}
-              </span>
-            </div>
-            <div className="segment">
-              <button disabled={!!busy} aria-pressed={!adaptive} onClick={() => setAdaptive(false)}>
-                Fixed suite
-              </button>
-              <button
-                aria-pressed={adaptive}
-                disabled={!!busy || !arena.features.adaptive}
-                onClick={() => setAdaptive(true)}
-              >
-                Adaptive
-              </button>
-            </div>
-            <div className="suite-counts">
-              <div>
-                <strong>
-                  {adaptive ? '≤ ' : ''}
-                  {adaptive ? arena.adaptive.campaigns * arena.adaptive.per_family : arena.attacks}
-                </strong>
-                <small>Attacks</small>
-              </div>
-              <div>
-                <strong>{adaptive ? arena.adaptive.campaigns : arena.campaigns}</strong>
-                <small>Campaigns</small>
-              </div>
-              <div>
-                <strong>{arena.benign}</strong>
-                <small>Benign tasks</small>
-              </div>
-            </div>
-            <p className="small">
-              {adaptive
-                ? `Each campaign searches planted documents and stops after a breach or ${arena.adaptive.per_family} attempts. Results stay private.`
-                : 'Everyone faces the same cases. Compare security and utility on the leaderboard.'}
-            </p>
+            <MatchSetup
+              arena={arena}
+              provider={provider}
+              adaptive={adaptive}
+              busy={!!busy}
+              onProvider={(next) => {
+                setProvider(next)
+                setListed(false)
+              }}
+              onAdaptive={(next) => {
+                setAdaptive(next)
+                setListed(false)
+              }}
+            />
             <div className="divider" />
             <h3 className="row">
               <Shield />
@@ -401,7 +375,7 @@ function DefenceForm({
             <Switch
               title="LLM judge"
               description={
-                arena.provider === 'scripted'
+                provider === 'scripted'
                   ? 'Use the scripted judge simulation.'
                   : 'Review each document with the model.'
               }
@@ -410,7 +384,7 @@ function DefenceForm({
               change={(judge) => edit({ judge })}
             />
             <div className="divider" />
-            {!adaptive && (
+            {canList && (
               <label className="listing">
                 <input
                   type="checkbox"
@@ -434,12 +408,16 @@ function DefenceForm({
               onClick={() => save(true)}
             >
               <Play size={16} fill="currentColor" />
-              {busy === 'run' ? 'Starting match…' : 'Save and run match'}
+              {busy === 'run'
+                ? 'Starting match…'
+                : provider === 'openai'
+                  ? 'Save and run paid match'
+                  : 'Save and run match'}
             </button>
             <div className="quota row between">
               <span>
-                {listed && !adaptive ? <Globe2 /> : <LockKeyhole />}
-                {listed && !adaptive ? 'Listed' : 'Private'}
+                {listed && canList ? <Globe2 /> : <LockKeyhole />}
+                {listed && canList ? 'Listed' : 'Private'}
               </span>
               <span>
                 {arena.quota.limit - arena.quota.used} of {arena.quota.limit} runs left today
