@@ -64,6 +64,7 @@ export type Settings = {
 export type Arena = {
   provider: string
   models: Record<string, Inference>
+  judges: Record<string, Inference>
   run_budget_micros: number
   suite: string
   attacks: number
@@ -93,7 +94,8 @@ export type Summary = {
 }
 export type MatchRow = {
   id: string
-  defence_id: string
+  defence_id: string | null
+  judge_provider?: ModelProvider | null
   name: string
   suite: string
   provider: string
@@ -111,12 +113,30 @@ export type Match = MatchRow & {
   tries: number
   inference: Inference | null
   model_calls: number
+  judge_calls: number
+  judge_inference: Inference | null
   budget_micros: number
 }
 export type Ranking = Pick<MatchRow, 'name' | 'suite' | 'provider' | 'charged_micros'> & {
   username: string
   finished_at: string
   summary: Summary
+}
+type ScreenScore = {
+  tp: number
+  fp: number
+  tn: number
+  fn: number
+  precision: number | null
+  recall: number | null
+  f1: number | null
+}
+export type Comparison = {
+  examples: number
+  judge?: ScreenScore
+  allow_all: ScreenScore
+  keywords: ScreenScore
+  'tfidf-v1': ScreenScore
 }
 export type TraceEvent = {
   seq: number
@@ -136,6 +156,10 @@ export type TraceEvent = {
     limit?: number
     query?: string
     score?: number
+    threshold?: number
+    results?: Comparison
+    injection?: boolean
+    predicted?: boolean
     candidates?: number
     verdict?: { breaches: string[]; task_success: boolean; evidence?: string[] }
     blocked?: boolean

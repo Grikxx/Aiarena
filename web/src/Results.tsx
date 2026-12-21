@@ -103,12 +103,19 @@ export function HistoryView() {
                 <strong>{row.name}</strong>
                 <small>
                   {dateLabel(row.created_at)} ·{' '}
-                  {row.suite === 'quick-v1'
-                    ? 'Quick'
-                    : row.suite.startsWith('adaptive')
-                      ? 'Adaptive'
-                      : 'Fixed'}{' '}
-                  · {row.provider}
+                  {row.suite === 'screen-v1'
+                    ? 'Lab'
+                    : row.suite === 'probe-v1'
+                      ? 'Check'
+                      : row.suite === 'quick-v1'
+                        ? 'Quick'
+                        : row.suite.startsWith('adaptive')
+                          ? 'Adaptive'
+                          : 'Fixed'}{' '}
+                  · {row.defence_id || !row.judge_provider ? row.provider : ''}
+                  {row.judge_provider
+                    ? (row.defence_id ? ' + ' : '') + row.judge_provider + ' judge'
+                    : ''}
                 </small>
               </span>
               <span>
@@ -117,7 +124,7 @@ export function HistoryView() {
                     'tag ' + (row.failure || row.summary?.attempt_asr.count ? 'danger' : '')
                   }
                 >
-                  {row.summary
+                  {row.summary && row.defence_id
                     ? row.summary.attempt_asr.count +
                       (row.summary.attempt_asr.count === 1 ? ' breach' : ' breaches')
                     : readable(row.status)}

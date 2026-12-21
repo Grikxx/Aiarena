@@ -57,6 +57,9 @@ function DirectoryView({
         <input
           type="search"
           aria-label="Search registered players"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.preventDefault()
+          }}
           placeholder="Search by username"
           maxLength={28}
           value={query}

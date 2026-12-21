@@ -2,6 +2,7 @@ import { ChartNoAxesColumn, KeyRound, Server, ShieldCheck } from 'lucide-react'
 import { useState, type SubmitEvent } from 'react'
 import { MoneyField, units, useAdminSave } from './adminFields'
 import { useResource } from './api'
+import { ProviderCheck } from './Screening'
 import { AdminLinks } from './Players'
 import { ServiceForm } from './ServiceForm'
 import { providerNames, type Settings, type ModelProvider } from './types'
@@ -137,6 +138,11 @@ function Providers({ data, refresh }: { data: Settings; refresh: () => void }) {
         }}
       />
       {state.message}
+      <ProviderCheck
+        key={selected + service.revision}
+        service={service}
+        disabled={dirty || state.pending}
+      />
     </section>
   )
 }

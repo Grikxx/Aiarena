@@ -44,7 +44,7 @@ function RoleFields({ service, role, free }: { service: Service; role: Role; fre
       <p className="small">
         {role === 'defender'
           ? 'Chooses actions in the simulated workspace.'
-          : 'Save a separate model for document screening. Judge calls are currently off.'}
+          : 'Screens fictional documents before the defender acts. Both roles can use the same model.'}
       </p>
       <fieldset className="model-fields" disabled={!active} hidden={!active}>
         <label className="field">

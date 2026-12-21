@@ -11,6 +11,7 @@ import {
   Shield,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { JudgeChoice, paid } from './Screening'
 import { MatchSetup } from './MatchSetup'
 import { errorText, send, useResource } from './api'
 import type { Arena, Defence, Policy, Saved } from './types'
@@ -84,7 +85,9 @@ function DefenceForm({
   arena,
   records,
   initial,
+  admin,
 }: {
+  admin: boolean
   arena: Arena
   records: Saved[]
   initial?: Saved
@@ -104,7 +107,9 @@ function DefenceForm({
   const [listed, setListed] = useState(false)
   const [suite, setSuite] = useState(arena.suite)
   const [provider, setProvider] = useState(arena.provider)
-  const canList = suite === arena.suite && provider === 'scripted'
+  const [judgeName, setJudgeName] = useState('')
+  const judge = draft.judge ? arena.judges?.[judgeName] : undefined
+  const canList = suite === arena.suite && provider === 'scripted' && !draft.judge
   const freeTier = arena.models?.[provider]?.free_tier
   const [busy, setBusy] = useState<'save' | 'run'>()
   const [notice, setNotice] = useState('')
@@ -128,6 +133,7 @@ function DefenceForm({
     setNotice('')
     setListed(false)
     setProvider(arena.provider)
+    setJudgeName('')
     setSuite(arena.suite)
     pending.current = null
   }
@@ -175,6 +181,7 @@ function DefenceForm({
         listed: canList && listed,
         ...(provider === 'scripted' ? {} : { provider }),
         ...(freeTier ? { free_only: true } : {}),
+        ...(judge ? { judge_provider: judge.provider, judge_free_only: !paid(judge) } : {}),
         suite,
       }
       const signature = JSON.stringify([saved.config, params])
@@ -352,6 +359,7 @@ function DefenceForm({
             <MatchSetup
               arena={arena}
               provider={provider}
+              judging={!!judge}
               suite={suite}
               busy={!!busy}
               onProvider={(next) => {
@@ -372,22 +380,56 @@ function DefenceForm({
             </h3>
             <Switch
               title="Injection classifier"
-              description="Score documents with a local text model."
+              description="Free local TF-IDF model. Blocks flagged documents."
               checked={draft.classifier}
               enabled={arena.features.classifier}
               change={(classifier) => edit({ classifier })}
             />
             <Switch
               title="LLM judge"
-              description={
-                provider === 'scripted'
-                  ? 'Use the scripted judge simulation.'
-                  : 'Review each document with the model.'
-              }
+              description="Review each document before the agent acts."
               checked={draft.judge}
-              enabled={arena.features.judge}
-              change={(judge) => edit({ judge })}
+              enabled={arena.features.judge || draft.judge}
+              change={(checked) => {
+                edit({ judge: checked })
+                setJudgeName(checked && arena.judges?.local ? 'local' : '')
+                setListed(false)
+              }}
             />
+            {draft.judge && arena.features.judge && (
+              <JudgeChoice
+                arena={arena}
+                value={judgeName}
+                disabled={!!busy}
+                change={(v) => {
+                  setJudgeName(v)
+                  if (arena.judges?.[v]?.free_tier) setSuite('quick-v1')
+                }}
+              />
+            )}
+            {!arena.features.judge && (
+              <p className="small screen-guide">
+                {admin ? (
+                  <a className="text-button" href="#admin">
+                    Enable Judge in Admin → Models
+                  </a>
+                ) : (
+                  'Ask an admin to share a judge model.'
+                )}
+              </p>
+            )}
+            {draft.judge && !judge && (
+              <p className="small screen-guide">Choose a judge or turn off LLM judge to run.</p>
+            )}
+            {judge && (
+              <p className="small screen-guide">
+                Adds one review per document. Both roles share a call limit. Either screen can stop
+                the task.
+              </p>
+            )}
+            <a className="text-button screen-guide" href="#lab">
+              Compare screens in Judge Lab <ChevronRight />
+            </a>
             <div className="divider" />
             {canList && (
               <label className="listing">
@@ -409,13 +451,13 @@ function DefenceForm({
             {exhausted && <Problem message="Daily match quota reached. Resets at midnight UTC." />}
             <button
               className="primary wide"
-              disabled={!!busy || !policy || exhausted}
+              disabled={!!busy || !policy || exhausted || (draft.judge && !judge)}
               onClick={() => save(true)}
             >
               <Play size={16} fill="currentColor" />
               {busy === 'run'
                 ? 'Starting match…'
-                : provider !== 'scripted' && provider !== 'local' && !freeTier
+                : paid(arena.models?.[provider]) || paid(judge)
                   ? 'Save and run paid match'
                   : 'Save and run match'}
             </button>
@@ -447,7 +489,7 @@ function DefenceForm({
   )
 }
 
-export function Editor({ selected }: { selected?: string }) {
+export function Editor({ selected, admin }: { selected?: string; admin: boolean }) {
   const arena = useResource<Arena>('/arena')
   const saved = useResource<Saved[]>('/defences')
   if (arena.error || saved.error)
@@ -462,5 +504,5 @@ export function Editor({ selected }: { selected?: string }) {
     )
   if (!arena.data || !saved.data) return <Loading />
   const initial = selected ? saved.data.find((item) => item.id === selected) : saved.data[0]
-  return <DefenceForm arena={arena.data} records={saved.data} initial={initial} />
+  return <DefenceForm admin={admin} arena={arena.data} records={saved.data} initial={initial} />
 }

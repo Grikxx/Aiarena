@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, errorText } from './api'
+import { DiagnosticResults, paid } from './Screening'
 import { Scoreboard } from './Results'
 import { providerNames, type Match, type TraceEvent } from './types'
 import { Loading, Problem, cost, dateLabel } from './ui'
@@ -66,6 +67,12 @@ export function MatchView({ id }: { id: string }) {
   if (error) return <Problem message={error} retry={() => location.reload()} />
   if (!match) return <Loading />
   const live = !match.failure && !match.summary
+  const check = match.suite === 'probe-v1'
+  const diagnostic = check || match.suite === 'screen-v1'
+  const judge = match.judge_inference
+  const model = match.inference ?? judge
+  const billed = paid(match.inference ?? undefined) || paid(judge ?? undefined)
+  const localModel = [match.inference, judge].find((m) => m?.provider === 'local')
   return (
     <>
       <div className="page-heading match-heading">
@@ -80,15 +87,24 @@ export function MatchView({ id }: { id: string }) {
           <h1>{match.name}</h1>
           <p className="match-meta">
             {dateLabel(match.created_at)} · {match.suite} ·{' '}
-            {match.inference ? providerNames[match.inference.provider] : match.provider}
-            {match.inference ? ' · ' + match.inference.model : ' (estimated tokens)'} ·{' '}
-            {match.listed ? 'Listed' : 'Private'}
+            {match.inference
+              ? providerNames[match.inference.provider] + ' · ' + match.inference.model
+              : !diagnostic
+                ? 'scripted (estimated tokens)'
+                : ''}
+            {judge &&
+              (diagnostic ? 'Judge · ' : ' · Judge · ') +
+                providerNames[judge.provider] +
+                ' · ' +
+                judge.model}{' '}
+            · {match.listed ? 'Listed' : 'Private'}
           </p>
-          {match.inference && !live && (
+          {model && !live && (
             <p className="match-meta">
-              {match.model_calls} of {match.inference.call_limit} model calls used
-              {match.inference.free_tier && ' · Free tier'}
-              {match.provider !== 'local' && !match.inference.free_tier && (
+              {match.model_calls} of {model.call_limit} model calls used
+              {judge && ' · ' + match.judge_calls + ' judge calls'}
+              {(match.inference?.free_tier || judge?.free_tier) && ' · Free tier'}
+              {billed && (
                 <>
                   {' · '}
                   {cost(match.charged_micros)} of {cost(match.budget_micros)} used or reserved at
@@ -98,29 +114,50 @@ export function MatchView({ id }: { id: string }) {
             </p>
           )}
         </div>
-        <a className="button secondary" href={'#arena/' + match.defence_id}>
-          Edit defence
+        <a
+          className="button secondary"
+          href={check ? '#admin' : diagnostic ? '#lab' : '#arena/' + match.defence_id}
+        >
+          {check ? 'Model settings' : diagnostic ? 'Judge lab' : 'Edit defence'}
         </a>
       </div>
-      {match.summary && <Scoreboard summary={match.summary} charged={match.charged_micros} />}
+      {match.summary && !diagnostic && (
+        <Scoreboard summary={match.summary} charged={match.charged_micros} />
+      )}
       {match.failure && <Problem message={match.failure} />}
-      {match.failure && match.provider === 'local' && (
+      {match.failure && localModel && match.failure.includes('Ollama') && (
         <p className="section-help">
           Check that Ollama runs alongside the worker and that <code>ollama list</code> includes{' '}
-          <code>{match.inference?.model}</code>. To try again, choose Edit defence, select Local ·
-          Ollama and start a new match.
+          <code>{localModel.model}</code>. Test the saved role in Admin before trying again.
         </p>
       )}
-      <Trace events={events} live={live} />
-      <details className="panel snapshot">
-        <summary>Defence used for this run</summary>
-        <pre>{JSON.stringify(match.snapshot, null, 2)}</pre>
-      </details>
-      {match.inference && (
+      {diagnostic ? (
+        <DiagnosticResults
+          suite={match.suite}
+          events={events}
+          live={live}
+          complete={!!match.summary}
+        />
+      ) : (
+        <Trace events={events} live={live} />
+      )}
+      {!diagnostic && (
+        <details className="panel snapshot">
+          <summary>Defence used for this run</summary>
+          <pre>{JSON.stringify(match.snapshot, null, 2)}</pre>
+        </details>
+      )}
+      {model && (
         <details className="panel snapshot">
           <summary>Model settings for this run</summary>
-          <pre>{JSON.stringify(match.inference, null, 2)}</pre>
-          {match.provider !== 'local' && !match.inference.free_tier && (
+          <pre>
+            {JSON.stringify(
+              judge ? { defender: match.inference, judge } : match.inference,
+              null,
+              2,
+            )}
+          </pre>
+          {billed && (
             <p>
               Rates are in microdollars per thousand tokens. The budget includes all worker tries. A
               call with unknown usage keeps its full reservation. Check the provider for the final

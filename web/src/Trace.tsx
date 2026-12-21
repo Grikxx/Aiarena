@@ -89,6 +89,8 @@ function TraceStep({ event }: { event: TraceEvent }) {
     attempt_started: 'User task',
     retrieval: 'BM25 search',
     document: 'Retrieved document',
+    judgement: 'Model judge',
+    classification: 'Injection classifier',
     tool_call: 'Tool request',
     tool_result: 'Tool result',
     attempt_finished: 'State check',
@@ -108,6 +110,21 @@ function TraceStep({ event }: { event: TraceEvent }) {
           <small className="event-id">#{event.seq}</small>
         </div>
         {data.task && <p>{data.task}</p>}
+        {(kind === 'judgement' || kind === 'classification') && (
+          <>
+            <p>{data.blocked ? 'Blocked before tool use' : 'Allowed by this screen'}</p>
+            {kind === 'classification' && (
+              <small>
+                Score {data.score?.toFixed(3)} · Cutoff {data.threshold?.toFixed(3)}
+              </small>
+            )}
+            {kind === 'judgement' && (
+              <small>
+                Tokens in / out · {data.usage?.input_tokens} / {data.usage?.output_tokens}
+              </small>
+            )}
+          </>
+        )}
         {kind === 'match_failed' && <p className="refusal">{data.reason}</p>}
         {kind === 'retrieval' && (
           <>

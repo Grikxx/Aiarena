@@ -2,6 +2,7 @@ import { History, LogOut, Settings, Shield, Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Players } from './Players'
 import { Admin } from './Admin'
+import { ScreeningLab } from './Screening'
 import { Editor } from './Editor'
 import { MatchView } from './MatchView'
 import { HistoryView, Leaderboard } from './Results'
@@ -67,6 +68,8 @@ export function Workspace({ user, logout }: { user: Account; logout: () => void 
           ) : (
             <Admin />
           )
+        ) : view === 'lab' ? (
+          <ScreeningLab />
         ) : view === 'leaderboard' ? (
           <Leaderboard />
         ) : view === 'replays' ? (
@@ -74,7 +77,7 @@ export function Workspace({ user, logout }: { user: Account; logout: () => void 
         ) : view === 'match' && id && /^[a-f0-9-]{36}$/.test(id) ? (
           <MatchView id={id} />
         ) : (
-          <Editor selected={id} />
+          <Editor selected={id} admin={user.is_admin} />
         )}
       </main>
     </>

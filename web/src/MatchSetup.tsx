@@ -5,6 +5,7 @@ import { cost } from './ui'
 export function MatchSetup({
   arena,
   provider,
+  judging,
   suite,
   busy,
   onProvider,
@@ -12,6 +13,7 @@ export function MatchSetup({
 }: {
   arena: Arena
   provider: string
+  judging: boolean
   suite: string
   busy: boolean
   onProvider: (name: string) => void
@@ -57,7 +59,8 @@ export function MatchSetup({
       {model && (
         <div className="model-note" role="status">
           <strong>{model.model}</strong> · Up to{' '}
-          {quick ? Math.min(10, model.call_limit) : model.call_limit} calls
+          {quick ? Math.min(judging ? 12 : 10, model.call_limit) : model.call_limit} calls
+          {judging ? ' across both roles' : ''}
           <p>
             {provider === 'local'
               ? 'The local model receives your prompt and simulated activity. No API charge.'

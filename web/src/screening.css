@@ -1,0 +1,11 @@
+.connection-check, .sample-row { padding-top: 18px; margin-top: 20px; border-top: 1px solid var(--line) }
+.admin .connection-check h3 { font-size: 15px }
+.lab-scores { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(230px,100%),1fr)); gap: 14px; margin: 22px 0 }
+.lab-scores > div { border-radius: 10px; background: #f2f6f3; padding: 17px; display: grid; gap: 5px; font-size: 13px }
+.lab-scores > div:last-child { background: #e4f5ed }
+.lab-scores strong { font-size: 25px; letter-spacing: -.03em; margin: 6px 0 }
+.lab-scores progress, .lab-run .model-note { margin-bottom: 12px }
+.lab-run { margin-top: 20px }
+.lab-run .field { max-width: 500px }
+.sample-row p { color: var(--ink); margin: 6px 0 12px }
+.screen-guide { margin-top: 14px }
