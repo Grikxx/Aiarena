@@ -1,0 +1,37 @@
+from pathlib import Path
+from typing import Literal
+
+import psycopg
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from parapet.db import MIGRATIONS, connect
+
+WEB = Path(__file__).resolve().parents[1] / "web" / "dist"
+app = FastAPI(title="Parapet", docs_url=None, redoc_url=None)
+
+
+class Health(BaseModel):
+    status: Literal["ok"] = "ok"
+
+
+@app.get("/api/health")
+def health() -> Health:
+    try:
+        with connect() as db:
+            applied = {row["name"] for row in db.execute("SELECT name FROM schema_migrations")}
+    except psycopg.Error:
+        raise HTTPException(503, "Database unavailable") from None
+    if applied != {path.name for path in MIGRATIONS.glob("*.sql")}:
+        raise HTTPException(503, "Migrations pending")
+    return Health()
+
+
+if WEB.is_dir():
+    app.mount("/assets", StaticFiles(directory=WEB / "assets"))
+
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(WEB / "index.html")
