@@ -1,11 +1,15 @@
 x-app: &app
   image: parapet:local
   build: .
-  environment:
+  environment: &environment
     PGHOST: db
     PGDATABASE: parapet
     PGUSER: parapet
     PGPASSWORD: ${POSTGRES_PASSWORD:?Run python3 scripts/configure.py}
+    PARAPET_DAILY_QUOTA: ${PARAPET_DAILY_QUOTA:-30}
+    PARAPET_RUN_BUDGET_MICROS: ${PARAPET_RUN_BUDGET_MICROS:-0}
+    PARAPET_DAILY_SPEND_MICROS: ${PARAPET_DAILY_SPEND_MICROS:-0}
+    PARAPET_SECURE_COOKIES: ${PARAPET_SECURE_COOKIES:-false}
   security_opt: [no-new-privileges:true]
   cap_drop: [ALL]
   read_only: true
@@ -47,6 +51,14 @@ services:
       interval: 5s
       timeout: 5s
       retries: 15
+
+  worker:
+    <<: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "parapet.worker"]
+    restart: unless-stopped
 
 volumes:
   database:
