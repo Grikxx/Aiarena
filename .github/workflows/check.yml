@@ -31,6 +31,7 @@ jobs:
       - run: docker compose up --build -d --wait
       - run: curl -fsS http://127.0.0.1:8000/api/health
       - run: python3 scripts/smoke.py
+      - run: python3 scripts/smoke.py --suite adaptive-v1
       - run: npm test --prefix web
       - if: always()
         run: docker compose down

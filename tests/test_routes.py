@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from aiarena.api import app
 from aiarena.auth import COOKIE, digest
 from aiarena.benchmark import BASELINES
+from aiarena.config import settings
 from aiarena.db import connect
 from aiarena.routes import poll
 from aiarena.worker import work_once
@@ -61,8 +62,6 @@ def test_cross_account_access_denied_everywhere(signed_in, credentials):
 
 
 def test_submission_snapshot_key_and_quota(signed_in, monkeypatch):
-    from aiarena.config import settings
-
     monkeypatch.setenv("AIARENA_DAILY_QUOTA", "1")
     settings.cache_clear()
     defence_id = save(signed_in)
@@ -176,3 +175,79 @@ def test_adaptive_jobs_are_private_idempotent_and_replayable(signed_in):
     assert len(choices) == 4
     assert all(choice["reason"] == "initial" for choice in choices)
     assert events[-1]["data"] == details["summary"]
+
+
+def test_clients_cannot_choose_credentials_models_or_destinations(signed_in):
+    info = signed_in.get("/api/arena").json()
+    assert info["provider"] == "scripted" and info["models"] == {}
+    defence = save(signed_in)
+    for fields in [
+        {"provider": "local"},
+        {"provider": "openai"},
+        {"provider": "https://example.test"},
+        {"model": "test"},
+        {"url": "http://127.0.0.1/"},
+        {"api_key": "must-stay-hidden"},
+        {"budget_micros": 99999},
+    ]:
+        result = signed_in.post(
+            "/api/matches",
+            json={"defence_id": defence, **fields},
+            headers={"Idempotency-Key": str(uuid4())},
+        )
+        assert result.status_code == 422
+        assert "must-stay-hidden" not in result.text
+    assert signed_in.get("/api/matches").json() == []
+    assert signed_in.get("/api/arena").json()["quota"]["used"] == 0
+
+
+@pytest.mark.parametrize("provider", ["openai", "local"])
+def test_provider_is_private_snapshotted_and_part_of_the_retry_key(
+    signed_in, monkeypatch, provider
+):
+    monkeypatch.setenv("AIARENA_OPENAI_API_KEY", "worker-secret-for-test")
+    monkeypatch.setenv("AIARENA_OPENAI_MODEL", "example-model")
+    monkeypatch.setenv("AIARENA_OPENAI_INPUT_MICROS_PER_1K", "15")
+    monkeypatch.setenv("AIARENA_OPENAI_OUTPUT_MICROS_PER_1K", "60")
+    monkeypatch.setenv("AIARENA_DAILY_SPEND_MICROS", "5000")
+    monkeypatch.setenv("AIARENA_RUN_BUDGET_MICROS", "2000")
+    monkeypatch.setenv("AIARENA_LOCAL_MODEL", "example:1b")
+    settings.cache_clear()
+    arena = signed_in.get("/api/arena")
+    info = arena.json()
+    assert "worker-secret-for-test" not in arena.text
+    assert set(info["models"]) == {"local", "openai"}
+    assert info["provider"] == "scripted"
+    defence = save(signed_in)
+    key = uuid4()
+
+    def start(**options):
+        return signed_in.post(
+            "/api/matches",
+            headers={"Idempotency-Key": str(key)},
+            json={"defence_id": defence, "provider": provider, **options},
+        )
+
+    assert start(listed=True).status_code == 422
+    job = start()
+    assert job.status_code == 202 and start().json() == job.json()
+    assert start(provider="scripted").status_code == 409
+    assert signed_in.get("/api/arena").json()["quota"]["used"] == 1
+    path = "/api/matches/" + job.json()["id"]
+    state = signed_in.get(path).json()
+    assert not state["listed"] and state["provider"] == provider
+    assert state["inference"] == info["models"][provider]
+    assert state["model_calls"] == state["charged_micros"] == 0
+
+    # Remove both models before the worker starts. The accepted snapshot still exists.
+    monkeypatch.delenv("AIARENA_OPENAI_MODEL")
+    monkeypatch.delenv("AIARENA_LOCAL_MODEL")
+    settings.cache_clear()
+    assert start().json() == job.json()
+    assert work_once()
+    result = signed_in.get(path).json()
+    assert result["inference"] == state["inference"]
+    assert result["failure"] == "Model unavailable"
+    assert signed_in.get("/api/leaderboard").json() == []
+    for route in ("/api/matches", path, path + "/events", path + "/stream"):
+        assert "worker-secret-for-test" not in signed_in.get(route).text

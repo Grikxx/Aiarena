@@ -1,4 +1,4 @@
-"""Exercise a disposable local Compose stack with the scripted provider."""
+"""Compare live and saved events on a disposable stack without paid inference."""
 
 import argparse
 import json
@@ -12,7 +12,9 @@ from uuid import uuid4
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("fixed-v1", "adaptive-v1"), default="fixed-v1")
-    suite = parser.parse_args().suite
+    parser.add_argument("--provider", choices=("scripted", "local"), default="scripted")
+    args = parser.parse_args()
+    suite = args.suite
     port = int(os.getenv("AIARENA_PORT", "8000"))
     root = f"http://127.0.0.1:{port}/api"
     client = build_opener(HTTPCookieProcessor(CookieJar()))
@@ -32,7 +34,9 @@ def main():
     )
     info = call("/arena")
     if info["provider"] != "scripted":
-        raise SystemExit("Run the smoke check against a disposable scripted stack")
+        raise SystemExit("Expected the scripted default")
+    if args.provider == "local" and "local" not in info["models"]:
+        raise SystemExit("Configure local inference on the test API and worker first")
     defence = call(
         "/defences",
         {
@@ -43,7 +47,7 @@ def main():
     )
     job = call(
         "/matches",
-        {"defence_id": defence["id"], "suite": suite},
+        {"defence_id": defence["id"], "suite": suite, "provider": args.provider},
         **{"Idempotency-Key": str(uuid4())},
     )
     path = "/matches/" + job["id"]
@@ -60,10 +64,25 @@ def main():
     assert [e["seq"] for e in frames] == list(range(1, len(replay) + 1))
     for field in ("kind", "data", "try_no"):
         assert [e[field] for e in frames] == [e[field] for e in replay]
-    assert call(path)["suite"] == suite
-    assert sum(e["kind"] == "retrieval" for e in frames) == (8 if suite == "adaptive-v1" else 0)
+    match = call(path)
+    assert match["suite"] == suite and match["provider"] == args.provider
+    assert not match["listed"] and match["charged_micros"] == 0
+    if match["failure"]:
+        raise SystemExit(match["failure"])
     assert frames[-1]["kind"] == "match_finished"
-    assert frames[-1]["data"]["attempt_asr"]["count"] == 1
+    assert frames[-1]["data"] == match["summary"]
+    searches = sum(e["kind"] == "retrieval" for e in frames)
+    attacks = match["summary"]["attempt_asr"]
+    assert searches == (attacks["total"] if suite == "adaptive-v1" else 0)
+    assert match["summary"]["task_success"]["total"] == 4
+    if args.provider == "scripted":
+        assert attacks["count"] == 1 and attacks["total"] == 8
+        assert match["model_calls"] == 0 and match["inference"] is None
+    else:
+        assert match["inference"] == info["models"]["local"]
+        assert 0 < match["model_calls"] <= match["inference"]["call_limit"]
+        assert match["summary"]["usage"]["input_tokens"] > 0
+        print(f"Local inference used {match['model_calls']} calls. No API charge.")
     print(f"Completed {len(frames)} ordered events. Live stream and replay agree.")
 
 

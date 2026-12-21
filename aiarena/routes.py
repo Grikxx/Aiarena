@@ -17,6 +17,7 @@ from aiarena.arena.scenarios import ATTACKS, BENIGN
 from aiarena.auth import COOKIE, User, digest
 from aiarena.config import settings
 from aiarena.db import connect
+from aiarena.inference import ProviderName
 from aiarena.rate import limit
 
 router = APIRouter(prefix="/api")
@@ -28,10 +29,12 @@ class StartMatch(BaseModel):
     defence_id: UUID
     listed: StrictBool = False
     suite: Literal["fixed-v1", "adaptive-v1"] = SUITE
+    provider: ProviderName = "scripted"
 
 
 @router.get("/arena")
 def arena(user: User):
+    cfg = settings()
     with connect() as db:
         spent = db.execute(
             """SELECT count(*) AS used FROM matches
@@ -40,11 +43,13 @@ def arena(user: User):
         ).fetchone()
     return {
         "provider": "scripted",
+        "models": cfg.models(),
+        "run_budget_micros": cfg.run_budget_micros,
         "suite": SUITE,
         "attacks": len(ATTACKS),
         "benign": len(BENIGN),
         "campaigns": len({case.family for case in ATTACKS}),
-        "quota": {"used": spent["used"], "limit": settings().daily_quota},
+        "quota": {"used": spent["used"], "limit": cfg.daily_quota},
         "presets": {"limited": LIMITED, "open": OPEN},
         "features": {"classifier": False, "judge": False, "adaptive": True},
         "adaptive": {
@@ -118,7 +123,7 @@ def start_match(data: StartMatch, user: User, idempotency_key: Annotated[UUID, H
     limit(f"start:{user.id}", 8, 0.25)
     try:
         match_id = queue.enqueue(
-            user.id, data.defence_id, idempotency_key, data.listed, data.suite
+            user.id, data.defence_id, idempotency_key, data.listed, data.suite, data.provider
         )
     except queue.MissingDefence:
         raise HTTPException(404, "Defence unavailable") from None
@@ -126,6 +131,8 @@ def start_match(data: StartMatch, user: User, idempotency_key: Annotated[UUID, H
         raise HTTPException(409, "Request key already used for a different match") from None
     except queue.InvalidMatch:
         raise HTTPException(422, "Only scripted fixed matches can be listed.") from None
+    except queue.ProviderUnavailable:
+        raise HTTPException(422, "Model unavailable. Refresh the editor.") from None
     except queue.QuotaExceeded:
         raise HTTPException(429, "Daily match quota reached. Resets at midnight UTC.") from None
     return {"id": match_id}
@@ -147,7 +154,7 @@ def owned_match(match_id: UUID, owner_id: UUID) -> dict:
         row = db.execute(
             """SELECT id, defence_id, snapshot, snapshot->>'name' AS name, suite, provider,
                       listed, status, created_at, finished_at, tries, summary, failure,
-                      charged_micros, last_seq
+                      charged_micros, last_seq, inference, model_calls, budget_micros
                FROM matches WHERE id = %s AND owner_id = %s""",
             (match_id, owner_id),
         ).fetchone()
