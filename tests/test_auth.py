@@ -116,3 +116,35 @@ def test_internal_errors_are_redacted(client, monkeypatch, caplog):
     response = client.get("/api/health")
     assert response.status_code == 500
     assert "secret-marker-from-upstream" not in caplog.text + response.text
+
+
+def test_writes_require_unambiguous_browser_headers():
+    with TestClient(app) as browser:
+        path = "/api/auth/login"
+        required = ("X-Aiarena-Request", "1")
+        local = ("Origin", "http://testserver")
+        for extra in [
+            [("Origin", "")],
+            [("Origin", "null")],
+            [("Origin", "http://testserver/form")],
+            [("Origin", "http://[")],
+            [local, local],
+            [required],
+            [("Sec-Fetch-Site", "same-origin"), ("Sec-Fetch-Site", "cross-site")],
+        ]:
+            response = browser.post(path, json={}, headers=[required, *extra])
+            assert response.status_code == 403, extra
+        assert browser.post(path, json={}, headers=[required, local]).status_code == 422
+        assert browser.post(path, json={}, headers=[required]).status_code == 422
+
+        for name, value in [
+            ("Content-Type", "application/json"),
+            ("Content-Length", "2"),
+            ("Idempotency-Key", "123"),
+        ]:
+            assert (
+                browser.post(
+                    path, json={}, headers=[required, (name, value), (name, value)]
+                ).status_code
+                == 400
+            )

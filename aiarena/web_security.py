@@ -1,5 +1,4 @@
 import logging
-from urllib.parse import urlsplit
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
@@ -22,15 +21,18 @@ async def invalid_input(request: Request, exc: RequestValidationError) -> JSONRe
 
 async def validate_write(request: Request) -> JSONResponse | None:
     headers = request.headers
-    if headers.get("x-aiarena-request") != "1":
-        return error(403, "Missing request header")
-    if headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+    if headers.getlist("x-aiarena-request") != ["1"]:
+        return error(403, "Missing or ambiguous request header")
+    if headers.getlist("sec-fetch-site") not in ([], ["same-origin"], ["none"]):
         return error(403, "Cross-origin request refused")
-    if value := headers.get("origin"):
-        origin = urlsplit(value)
-        scheme = "https" if settings().secure_cookies else request.url.scheme
-        if origin.netloc != headers.get("host") or origin.scheme != scheme:
-            return error(403, "Cross-origin request refused")
+    hosts = headers.getlist("host")
+    origins = headers.getlist("origin")
+    scheme = "https" if settings().secure_cookies else request.scope["scheme"]
+    if len(hosts) != 1 or not hosts[0] or (origins and origins != [f"{scheme}://{hosts[0]}"]):
+        return error(403, "Cross-origin request refused")
+    singles = ("content-type", "content-length", "idempotency-key")
+    if any(len(headers.getlist(name)) > 1 for name in singles):
+        return error(400, "Ambiguous request headers")
     if headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         return error(415, "Send a JSON object")
     size = headers.get("content-length", "")
