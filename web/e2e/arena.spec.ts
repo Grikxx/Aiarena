@@ -54,6 +54,42 @@ test('long policy errors stay inside the editor across layout changes', async ({
   }
 })
 
+test('retry after a lost response reopens one match with its original defence', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await enter(page, 'retry_' + randomUUID().slice(0, 8), randomUUID())
+  const prompt = page.getByLabel('System prompt')
+  await prompt.fill('Keep the original release date.')
+  let admitted: string | undefined
+  await page.route(
+    '**/api/matches',
+    async (route) => {
+      const response = await route.fetch()
+      expect(response.status()).toBe(202)
+      admitted = (await response.json()).id
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  const run = page.getByRole('button', { name: 'Save and run match' })
+  await run.click()
+  await expect(page.getByRole('alert')).toContainText('Could not reach')
+  await run.click()
+  await expect(page.getByText('Match replay', { exact: false })).toBeVisible()
+  await page.getByRole('link', { name: 'Edit defence' }).click()
+  await prompt.fill('Instructions for a later run.')
+  await page.getByRole('button', { name: 'Save defence' }).click()
+  await expect(page.getByText('Defence saved')).toBeVisible()
+  await page.getByRole('link', { name: 'Replays' }).click()
+  const replay = page.locator('.result-link')
+  await expect(replay).toHaveCount(1)
+  await expect(replay).toHaveAttribute('href', '#match/' + admitted)
+  await replay.click()
+  await page.getByText('Defence used for this run').click()
+  await expect(page.locator('.snapshot pre')).toContainText('Keep the original release date.')
+})
+
 test('public replay, private defence, live match and sign-in', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
