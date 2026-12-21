@@ -310,3 +310,140 @@ def test_raising_limits_cannot_expand_an_existing_match(admin, bound):
     with connect() as db:
         row = db.execute("SELECT model_calls,charged_micros FROM matches").fetchone()
         assert row == {"model_calls": 1, "charged_micros": 2432}
+
+
+@pytest.mark.parametrize(
+    ("provider", "model"),
+    [
+        ("gemini", "gemini-3.5-flash-lite"),
+        ("gemini", "gemini-3.1-flash-lite"),
+        ("gemini", "gemini-2.5-flash-lite"),
+        ("groq", "openai/gpt-oss-20b"),
+        ("openrouter", "openrouter/free"),
+    ],
+)
+def test_shared_free_tier_works_at_zero_budget_with_call_fencing(
+    admin, client, credentials, monkeypatch, provider, model
+):
+    client.post("/api/auth/register", json={**credentials, "username": "Guest"})
+    choices = admin.get("/api/admin").json()["free_models"]
+    assert model in choices[provider]
+    options = {"free_tier": True, "enabled": True, "share": True, "defender": {"model": model}}
+    update(admin, provider, options=options)
+    assert client.get("/api/arena").json()["models"][provider]["free_tier"]
+    defence = client.post("/api/defences", json=BASELINES[1].model_dump()).json()
+    data = {
+        "defence_id": defence["id"],
+        "provider": provider,
+        "suite": "quick-v1",
+        "free_only": True,
+    }
+    headers = {"Idempotency-Key": str(uuid4())}
+    assert (
+        client.post("/api/matches", json={**data, "listed": True}, headers=headers).status_code
+        == 422
+    )
+    job = client.post("/api/matches", json=data, headers=headers)
+    assert job.status_code == 202
+    seen = []
+
+    async def response(transport, request):
+        seen.append(request)
+        if provider == "openrouter":
+            assert json.loads(request.content)["provider"]["max_price"] == {
+                "prompt": 0,
+                "completion": 0,
+                "request": 0,
+            }
+        return httpx2.Response(200, json=envelope(provider, '{"answer":"Done"}'))
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", response)
+    monkeypatch.setattr("aiarena.providers.consume", lambda *args: 0)
+    assert work_once()
+    result = client.get("/api/matches/" + job.json()["id"]).json()
+    assert result["status"] == "completed"
+    assert not result["listed"] and result["inference"]["free_tier"]
+    assert result["inference"]["call_limit"] == 10
+    assert result["model_calls"] == len(seen) == 2
+    assert (
+        result["summary"]["attempt_asr"]["total"]
+        == result["summary"]["task_success"]["total"]
+        == 1
+    )
+    assert result["summary"]["usage"]["input_tokens"] == 20
+    assert (
+        result["charged_micros"]
+        == result["budget_micros"]
+        == result["summary"]["usage"]["cost_micros"]
+        == 0
+    )
+    with connect() as db:
+        assert not db.execute("SELECT 1 FROM model_charges").fetchone()
+    assert KEY not in str(result)
+
+
+@pytest.mark.parametrize(
+    "provider,model",
+    [
+        ("openai", "gpt-5.4-mini"),
+        ("anthropic", "claude-haiku-5-5"),
+        ("gemini", "paid-model"),
+        ("groq", "openrouter/free"),
+        ("openrouter", "openai/gpt-oss-20b"),
+        ("local", "tiny:1b"),
+    ],
+)
+def test_free_tier_rejects_unapproved_models(admin, provider, model):
+    options = {"free_tier": True, "enabled": True, "defender": {"model": model}}
+    data = {"revision": 0, "options": options, "api_key": None if provider == "local" else KEY}
+    assert admin.put(PATH + provider, json=data).status_code == 422
+
+
+def test_no_paid_switch_after_free_choice_or_during_free_job(admin):
+    model = "gemini-3.5-flash-lite"
+    free = {"free_tier": True, "enabled": True, "defender": {"model": model}}
+    update(admin, options=free)
+    assert enqueue(admin).status_code == 202
+    lease = queue.claim()
+    spend.reserve(lease, 0)
+    update(
+        admin,
+        version=1,
+        options={"enabled": True, "defender": {**TERMS, "model": model}},
+        api_key=None,
+    )
+    limits(admin)
+    with pytest.raises(queue.ProviderUnavailable):
+        spend.reserve(lease, 0)
+    defence = admin.post("/api/defences", json=BASELINES[1].model_dump()).json()
+    for name, value in [("free_only", True), ("free_tier", True)]:
+        data = {"defence_id": defence["id"], "provider": "gemini", name: value}
+        assert (
+            admin.post(
+                "/api/matches", json=data, headers={"Idempotency-Key": str(uuid4())}
+            ).status_code
+            == 422
+        )
+    assert admin.get("/api/arena").json()["quota"]["used"] == 1
+
+
+def test_free_requests_do_not_escape_call_limit_or_retry_quotas(admin, monkeypatch):
+    options = {
+        "free_tier": True,
+        "enabled": True,
+        "defender": {"model": "gemini-2.5-flash-lite"},
+    }
+    update(admin, options=options)
+    mid = enqueue(admin).json()["id"]
+    calls = []
+
+    async def respond(transport, request):
+        calls.append(request)
+        return httpx2.Response(429, text=KEY)
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
+    assert work_once()
+    match = admin.get("/api/matches/" + mid).json()
+    assert match["failure"].startswith("Provider rate limit")
+    assert KEY not in str(match)
+    assert match["charged_micros"] == 0 and match["model_calls"] == len(calls) == 1

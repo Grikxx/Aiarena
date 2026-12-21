@@ -5,7 +5,7 @@ from psycopg.types.json import Jsonb
 
 from aiarena.arena.adaptive import ADAPTIVE
 from aiarena.arena.events import Event
-from aiarena.arena.match import SUITE
+from aiarena.arena.match import QUICK, SUITE
 from aiarena.arena.metrics import Summary
 from aiarena.arena.policy import Defence
 from aiarena.catalog import catalog
@@ -68,8 +68,10 @@ def enqueue(
     listed: bool,
     suite: str = SUITE,
     provider: ProviderName = "scripted",
+    *,
+    free_only: bool = False,
 ) -> UUID:
-    if suite not in (SUITE, ADAPTIVE) or (
+    if suite not in (SUITE, ADAPTIVE, QUICK) or (
         listed and (suite != SUITE or provider != "scripted")
     ):
         raise InvalidMatch
@@ -103,8 +105,12 @@ def enqueue(
         if provider != "scripted":
             menu = catalog(db, lock=True)
             inference = menu.available("defender", admin=owner["is_admin"]).get(provider)
-            if inference is None:
+            if inference is None or (free_only and inference.maximum):
                 raise ProviderUnavailable
+            if suite == QUICK:
+                inference = inference.model_copy(
+                    update={"call_limit": min(inference.call_limit, 10)}
+                )
             budget = menu.limits.run_budget_micros
         row = db.execute(
             "SELECT config FROM defences WHERE id = %s AND owner_id = %s",

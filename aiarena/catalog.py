@@ -21,6 +21,7 @@ class Limits(Input):
 class Options(Input):
     enabled: bool = False
     share: bool = False
+    free_tier: bool = False
     defender: ModelTerms | None = None
     judge: ModelTerms | None = None
 
@@ -40,6 +41,7 @@ class Service(Options):
             provider=self.provider,
             call_limit=limits.model_call_limit,
             revision=self.revision,
+            free_tier=self.free_tier,
         )
 
 

@@ -181,7 +181,10 @@ def test_uncertain_bills_stay_reserved_without_retry_or_secret_leak(
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", broken)
     assert work_once()
     row = state(match_id)
-    assert row["failure"] == "Model request failed"
+    if fault == "error":
+        assert row["failure"].startswith("Provider refused access")
+    else:
+        assert row["failure"] == "Model request failed"
     assert row["status"] == "failed" and row["tries"] == len(enabled) == 1
     assert row["charged_micros"] == 2432
     with connect() as db:

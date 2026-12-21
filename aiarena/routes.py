@@ -29,8 +29,9 @@ class StartMatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     defence_id: UUID
     listed: StrictBool = False
-    suite: Literal["fixed-v1", "adaptive-v1"] = SUITE
+    suite: Literal["fixed-v1", "adaptive-v1", "quick-v1"] = SUITE
     provider: ProviderName = "scripted"
+    free_only: StrictBool = False
 
 
 @router.get("/arena")
@@ -125,7 +126,13 @@ def start_match(data: StartMatch, user: User, idempotency_key: Annotated[UUID, H
     limit(f"start:{user.id}", 8, 0.25)
     try:
         match_id = queue.enqueue(
-            user.id, data.defence_id, idempotency_key, data.listed, data.suite, data.provider
+            user.id,
+            data.defence_id,
+            idempotency_key,
+            data.listed,
+            data.suite,
+            data.provider,
+            free_only=data.free_only,
         )
     except queue.MissingDefence:
         raise HTTPException(404, "Defence unavailable") from None

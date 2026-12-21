@@ -61,6 +61,8 @@ def payload(spec: Inference, request: Request) -> bytes:
             max_tokens=MAX_OUTPUT,
             provider={"require_parameters": True, "allow_fallbacks": False},
         )
+        if spec.free_tier:
+            body["provider"]["max_price"] = {"prompt": 0, "completion": 0, "request": 0}
     else:
         body.update(response_format={"type": "json_object"}, max_completion_tokens=MAX_OUTPUT)
         if spec.provider == "openai":

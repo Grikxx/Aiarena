@@ -21,6 +21,7 @@ from aiarena.chat import (
 from aiarena.config import settings
 from aiarena.db import connect
 from aiarena.inference import Inference
+from aiarena.rate import consume
 
 
 class OllamaOffline(ModelError):
@@ -35,6 +36,24 @@ class OllamaTimeout(ModelError):
     pass
 
 
+class QuotaLimited(ModelError):
+    pass
+
+
+class AccessDenied(ModelError):
+    pass
+
+
+class CloudModelMissing(ModelError):
+    pass
+
+
+async def pace_free_calls(provider: str) -> None:
+    # Multiple players and workers share one project quota. Never retry a dispatched call.
+    while wait := await asyncio.to_thread(consume, f"free:{provider}", 1, 1 / 6):
+        await asyncio.sleep(wait)
+
+
 async def _post(client: httpx2.AsyncClient, url: str, data: bytes) -> bytes:
     try:
         async with (
@@ -43,6 +62,12 @@ async def _post(client: httpx2.AsyncClient, url: str, data: bytes) -> bytes:
         ):
             if url == LOCAL_CHAT and response.status_code == 404:
                 raise OllamaMissing
+            if response.status_code == 429:
+                raise QuotaLimited
+            if response.status_code in (401, 403):
+                raise AccessDenied
+            if response.status_code == 404:
+                raise CloudModelMissing
             encoding = response.headers.get("content-encoding", "identity")
             if response.status_code != 200 or encoding.lower() != "identity":
                 raise ModelError
@@ -73,6 +98,8 @@ class ChatProvider:
             raise queue.ProviderUnavailable
         data = payload(spec, request)
         url = ENDPOINTS[spec.provider].format(model=spec.model)
+        if spec.free_tier:
+            await pace_free_calls(spec.provider)
         charge = await asyncio.to_thread(spend.reserve, self.lease, spec.maximum)
         response = await _post(self.client, url, data)
         reply = parse_reply(spec, response)

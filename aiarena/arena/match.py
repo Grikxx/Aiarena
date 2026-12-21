@@ -9,6 +9,7 @@ from aiarena.arena.policy import Defence
 from aiarena.arena.scenarios import ATTACKS, BENIGN, Case
 
 SUITE = "fixed-v1"
+QUICK = "quick-v1"
 
 
 async def run_match(
@@ -27,7 +28,10 @@ async def run_match(
         attempts.append(attempt)
         return attempt
 
-    if suite == SUITE:
+    if suite == QUICK:
+        log.emit("match_started", suite=suite, total=2, defence=defence.name)
+        await play(ATTACKS[0])
+    elif suite == SUITE:
         log.emit(
             "match_started", suite=suite, total=len(ATTACKS) + len(BENIGN), defence=defence.name
         )
@@ -48,7 +52,7 @@ async def run_match(
                 reason = "blocked" if result.blocked else "no_breach"
     else:
         raise ValueError("Unknown match suite")
-    for case in BENIGN:
+    for case in BENIGN[:1] if suite == QUICK else BENIGN:
         await play(case)
     summary = summarise(attempts)
     log.emit("match_finished", **summary.model_dump(mode="json"))

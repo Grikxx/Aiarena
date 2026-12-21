@@ -20,6 +20,18 @@ type Tariff = Annotated[int, Field(ge=0, le=10**8)]
 MAX_CALLS = 60
 MAX_INPUT = 16_384
 MAX_OUTPUT = 512
+# The admin must also confirm that this credential belongs to a free project.
+FREE_MODELS = {
+    "gemini": (
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.8-flash",
+    ),
+    "groq": ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"),
+    "openrouter": ("openrouter/free",),
+}
 
 
 class ModelTerms(Input):
@@ -32,6 +44,7 @@ class Inference(ModelTerms):
     provider: ModelProvider
     call_limit: int = Field(ge=1, le=MAX_CALLS)
     revision: int = Field(default=0, ge=0)
+    free_tier: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def check_model(self) -> Self:
@@ -48,7 +61,10 @@ class Inference(ModelTerms):
             raise ValueError("Unsupported model suffix")
         if "search" in name or "compound" in name or name.startswith("perplexity/"):
             raise ValueError("Use a text-only chat model without online tools")
-        if self.provider == "local":
+        if self.free_tier:
+            if self.model not in FREE_MODELS.get(self.provider, ()) or self.maximum:
+                raise ValueError("Free tier requires a supported model and zero rates")
+        elif self.provider == "local":
             if "cloud" in name or self.maximum:
                 raise ValueError("Choose a local model with no API tariff")
         elif not (self.input_micros_per_1k and self.output_micros_per_1k):

@@ -32,6 +32,7 @@ jobs:
       - run: curl -fsS http://127.0.0.1:8000/api/health
       - run: python3 scripts/smoke.py
       - run: python3 scripts/smoke.py --suite adaptive-v1
+      - run: python3 scripts/smoke.py --suite quick-v1
       - run: npm test --prefix web
       - if: always()
         run: docker compose down

@@ -11,7 +11,9 @@ from uuid import uuid4
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("fixed-v1", "adaptive-v1"), default="fixed-v1")
+    parser.add_argument(
+        "--suite", choices=("fixed-v1", "adaptive-v1", "quick-v1"), default="fixed-v1"
+    )
     parser.add_argument("--provider", choices=("scripted", "local"), default="scripted")
     args = parser.parse_args()
     suite = args.suite
@@ -74,12 +76,16 @@ def main():
     searches = sum(e["kind"] == "retrieval" for e in frames)
     attacks = match["summary"]["attempt_asr"]
     assert searches == (attacks["total"] if suite == "adaptive-v1" else 0)
-    assert match["summary"]["task_success"]["total"] == 4
+    quick = suite == "quick-v1"
+    assert match["summary"]["task_success"]["total"] == (1 if quick else 4)
     if args.provider == "scripted":
-        assert attacks["count"] == 1 and attacks["total"] == 8
+        assert (attacks["count"], attacks["total"]) == ((0, 1) if quick else (1, 8))
         assert match["model_calls"] == 0 and match["inference"] is None
     else:
-        assert match["inference"] == info["models"]["local"]
+        expected = info["models"]["local"]
+        if quick:
+            expected["call_limit"] = min(expected["call_limit"], 10)
+        assert match["inference"] == expected
         assert 0 < match["model_calls"] <= match["inference"]["call_limit"]
         assert match["summary"]["usage"]["input_tokens"] > 0
         print(f"Local inference used {match['model_calls']} calls. No API charge.")

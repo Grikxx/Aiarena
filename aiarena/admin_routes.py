@@ -9,7 +9,7 @@ from aiarena.arena.contracts import Input
 from aiarena.auth import Admin
 from aiarena.catalog import Limits, Options, Service, catalog
 from aiarena.db import connect
-from aiarena.inference import ModelProvider
+from aiarena.inference import FREE_MODELS, ModelProvider
 from aiarena.rate import limit
 
 router = APIRouter(prefix="/api/admin")
@@ -51,6 +51,7 @@ def read_admin(user: Admin):
         ).fetchone()
         return {
             **menu.model_dump(),
+            "free_models": FREE_MODELS,
             "spent_today_micros": today["charged_micros"] if today else 0,
         }
 
@@ -91,6 +92,8 @@ def seal_key(provider: ModelProvider, key: SecretStr, public: bytes | None) -> b
 def save(provider: ModelProvider, edit: EditService, user: Admin, *, clear: bool) -> None:
     limit(f"admin:{user.id}", 20, 0.5)
     options = edit.options
+    if options.free_tier and not (options.defender or options.judge):
+        raise HTTPException(422, "Choose a free model for at least one role.")
     with connect() as db:
         control = lock_settings(db, user)
         old = db.execute(
@@ -118,6 +121,10 @@ def save(provider: ModelProvider, edit: EditService, user: Admin, *, clear: bool
             service.spec("defender", limits)
             service.spec("judge", limits)
         except ValidationError:
+            if options.free_tier:
+                raise HTTPException(
+                    422, "Choose a supported free model with zero rates."
+                ) from None
             raise HTTPException(422, "Check the model ID and both token prices.") from None
         # Keep a disabled row after removal so an environment default cannot re-enable it.
         db.execute(

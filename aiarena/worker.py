@@ -13,7 +13,15 @@ from aiarena.arena.model import Provider
 from aiarena.chat import ModelError
 from aiarena.config import settings
 from aiarena.db import connect
-from aiarena.providers import OllamaMissing, OllamaOffline, OllamaTimeout, for_match
+from aiarena.providers import (
+    AccessDenied,
+    CloudModelMissing,
+    OllamaMissing,
+    OllamaOffline,
+    OllamaTimeout,
+    QuotaLimited,
+    for_match,
+)
 from aiarena.spend import BudgetExceeded, CallLimitExceeded
 
 logger = logging.getLogger("aiarena.worker")
@@ -25,6 +33,9 @@ TERMINAL_ERRORS = {
     OllamaOffline: "Worker cannot reach Ollama",
     OllamaMissing: "Model not installed in Ollama",
     OllamaTimeout: "Ollama timed out",
+    AccessDenied: "Provider refused access. Check the API key and model permissions.",
+    CloudModelMissing: "Model unavailable at the provider. Check the model ID.",
+    QuotaLimited: "Provider rate limit or quota reached. Try later or use Scripted.",
     ModelError: "Model request failed",
 }
 

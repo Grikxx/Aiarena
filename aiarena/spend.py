@@ -17,7 +17,7 @@ def reserve(lease: Lease, maximum: int) -> UUID | None:
     spec = lease.inference
     if spec and maximum != spec.maximum:
         raise ValueError("Reservation does not match the saved tariff")
-    if maximum <= 0 and (not spec or spec.provider != "local"):
+    if maximum <= 0 and (not spec or not (spec.provider == "local" or spec.free_tier)):
         raise ValueError("A paid call requires a positive reservation")
     with connect() as db:
         check_lease(db, lease)
