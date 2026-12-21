@@ -74,7 +74,12 @@ export function HistoryView() {
         <div>
           <div className="overline">Your matches</div>
           <h1>Replays</h1>
-          <p>Open a saved trace or rejoin a running match.</p>
+          <p>
+            Open a solo trace or rejoin a match.{' '}
+            <a className="text-button" href="#duels">
+              View 1v1 replays
+            </a>
+          </p>
         </div>
         <a className="button secondary" href="#arena">
           Defence editor

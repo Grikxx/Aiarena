@@ -139,8 +139,8 @@ export function Welcome({
             hold the line<span>?</span>
           </h1>
           <p>
-            Write a defence. Put it up against planted instructions in emails and documents. Replay
-            every breach.
+            Defend an agent, plant a fictional document or challenge a friend. Replay the decisions
+            that changed the outcome.
           </p>
           <button type="button" className="watch" onClick={() => setExample(true)}>
             <CirclePlay />

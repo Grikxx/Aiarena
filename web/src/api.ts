@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export class ApiError extends Error {
   status: number
@@ -62,10 +62,11 @@ export function useResource<T>(path: string | null) {
       })
     return () => controller.abort()
   }, [path, revision])
-  return { data, error, retry: () => setRevision((n) => n + 1) }
+  const retry = useCallback(() => setRevision((n) => n + 1), [])
+  return { data, error, retry }
 }
 
-export function useMatchRequest() {
+export function useMatchRequest(destination = 'match') {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const key = useRef<{ value: string; id: string } | null>(null)
@@ -78,7 +79,7 @@ export function useMatchRequest() {
     try {
       const result = await send<{ id: string }>(url, data, 'POST', key.current.id)
       key.current = null
-      location.hash = 'match/' + result.id
+      location.hash = destination + '/' + result.id
     } catch (e) {
       setError(errorText(e))
     } finally {

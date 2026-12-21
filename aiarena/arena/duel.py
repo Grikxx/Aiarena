@@ -1,4 +1,4 @@
-"""Project a successful worker try into a shared, scorecard without player-supplied text."""
+"""Project a successful worker try into a shared scorecard without player-supplied text."""
 
 from typing import Literal
 
