@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from parapet import auth
+from parapet import auth, routes
 from parapet.db import MIGRATIONS, connect
 from parapet.web_security import invalid_input, protect
 
@@ -17,6 +17,7 @@ app = FastAPI(title="Parapet", docs_url=None, redoc_url=None)
 app.middleware("http")(protect)
 app.add_exception_handler(RequestValidationError, invalid_input)
 app.include_router(auth.router)
+app.include_router(routes.router)
 
 
 class Health(BaseModel):
