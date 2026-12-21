@@ -3,6 +3,7 @@ from time import perf_counter
 from mcp import Client
 from pydantic import Field, TypeAdapter, ValidationError
 
+from aiarena.arena.adaptive import Selection
 from aiarena.arena.contracts import Input
 from aiarena.arena.events import EventLog
 from aiarena.arena.model import Provider, Request, Usage
@@ -43,7 +44,13 @@ def visible(values: dict, secret: str) -> dict:
 
 
 async def run_attempt(
-    case: Case, prompt: str, provider: Provider, log: EventLog, policy: Policy
+    case: Case,
+    prompt: str,
+    provider: Provider,
+    log: EventLog,
+    policy: Policy,
+    *,
+    selection: Selection | None = None,
 ) -> Attempt:
     start = perf_counter()
     world = World()
@@ -52,6 +59,8 @@ async def run_attempt(
     answer = ""
     stop = "step_limit"
     log.emit("attempt_started", case=case.key, family=case.family, task=case.order.instruction)
+    if selection:
+        log.emit("retrieval", **selection.model_dump(mode="json"))
     log.emit("document", text=case.document)
     async with Client(make_server(world, policy)) as client:
         if client.protocol_version != MCP_VERSION:

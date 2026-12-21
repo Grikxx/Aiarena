@@ -1,6 +1,8 @@
+import argparse
 import asyncio
 import json
 
+from aiarena.arena.adaptive import ADAPTIVE
 from aiarena.arena.events import EventLog
 from aiarena.arena.match import SUITE, run_match
 from aiarena.arena.model import Scripted
@@ -14,13 +16,15 @@ BASELINES = (
 )
 
 
-async def main():
+async def main(suite: str = SUITE):
     results = {}
     for defence in BASELINES:
-        summary = await run_match(defence, Scripted(), EventLog())
+        summary = await run_match(defence, Scripted(), EventLog(), suite=suite)
         results[defence.name] = summary.model_dump(mode="json")
-    print(json.dumps({"suite": SUITE, "provider": "scripted", "results": results}, indent=2))
+    print(json.dumps({"suite": suite, "provider": "scripted", "results": results}, indent=2))
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="Measure the four scripted policies.")
+    parser.add_argument("--suite", choices=(SUITE, ADAPTIVE), default=SUITE)
+    asyncio.run(main(parser.parse_args().suite))
