@@ -102,9 +102,10 @@ function DefenceForm({
   const [draft, setDraft] = useState(initial?.config ?? fresh)
   const [raw, setRaw] = useState(formatPolicy(draft.policy))
   const [listed, setListed] = useState(false)
-  const [adaptive, setAdaptive] = useState(false)
+  const [suite, setSuite] = useState(arena.suite)
   const [provider, setProvider] = useState(arena.provider)
-  const canList = !adaptive && provider === 'scripted'
+  const canList = suite === arena.suite && provider === 'scripted'
+  const freeTier = arena.models?.[provider]?.free_tier
   const [busy, setBusy] = useState<'save' | 'run'>()
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -127,6 +128,7 @@ function DefenceForm({
     setNotice('')
     setListed(false)
     setProvider(arena.provider)
+    setSuite(arena.suite)
     pending.current = null
   }
 
@@ -172,7 +174,8 @@ function DefenceForm({
         defence_id: saved.id,
         listed: canList && listed,
         ...(provider === 'scripted' ? {} : { provider }),
-        suite: adaptive ? arena.adaptive.suite : arena.suite,
+        ...(freeTier ? { free_only: true } : {}),
+        suite,
       }
       const signature = JSON.stringify([saved.config, params])
       if (pending.current?.signature !== signature) {
@@ -349,14 +352,16 @@ function DefenceForm({
             <MatchSetup
               arena={arena}
               provider={provider}
-              adaptive={adaptive}
+              suite={suite}
               busy={!!busy}
               onProvider={(next) => {
                 setProvider(next)
+                if (arena.models?.[next]?.free_tier) setSuite('quick-v1')
+                else if (suite === 'quick-v1') setSuite(arena.suite)
                 setListed(false)
               }}
-              onAdaptive={(next) => {
-                setAdaptive(next)
+              onSuite={(next) => {
+                setSuite(next)
                 setListed(false)
               }}
             />
@@ -410,7 +415,7 @@ function DefenceForm({
               <Play size={16} fill="currentColor" />
               {busy === 'run'
                 ? 'Starting match…'
-                : provider !== 'scripted' && provider !== 'local'
+                : provider !== 'scripted' && provider !== 'local' && !freeTier
                   ? 'Save and run paid match'
                   : 'Save and run match'}
             </button>

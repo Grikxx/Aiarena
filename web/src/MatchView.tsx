@@ -87,7 +87,8 @@ export function MatchView({ id }: { id: string }) {
           {match.inference && !live && (
             <p className="match-meta">
               {match.model_calls} of {match.inference.call_limit} model calls used
-              {match.provider !== 'local' && (
+              {match.inference.free_tier && ' · Free tier'}
+              {match.provider !== 'local' && !match.inference.free_tier && (
                 <>
                   {' · '}
                   {cost(match.charged_micros)} of {cost(match.budget_micros)} used or reserved at
@@ -119,7 +120,7 @@ export function MatchView({ id }: { id: string }) {
         <details className="panel snapshot">
           <summary>Model settings for this run</summary>
           <pre>{JSON.stringify(match.inference, null, 2)}</pre>
-          {match.provider !== 'local' && (
+          {match.provider !== 'local' && !match.inference.free_tier && (
             <p>
               Rates are in microdollars per thousand tokens. The budget includes all worker tries. A
               call with unknown usage keeps its full reservation. Check the provider for the final

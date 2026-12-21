@@ -8,6 +8,7 @@ async function setup(page: Page) {
       provider,
       {
         provider,
+        free_tier: false,
         revision: 0,
         enabled: false,
         share: false,
@@ -19,6 +20,11 @@ async function setup(page: Page) {
     ]),
   ) as Settings['services']
   const data: Settings = {
+    free_models: {
+      gemini: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'],
+      groq: ['openai/gpt-oss-20b'],
+      openrouter: ['openrouter/free'],
+    },
     services,
     revision: 0,
     spent_today_micros: 0,
@@ -57,7 +63,7 @@ test('admin shows both free options and converts fractional budgets to microdoll
 }) => {
   const data = await setup(page)
   const form = page.locator('.spending')
-  await expect(form).toContainText('Cloud calls are off')
+  await expect(form).toContainText('Paid calls are off')
   await expect(page.locator('.providers')).toContainText('ollama list')
   await expect(page.getByLabel('Defender model ID')).toHaveAttribute('placeholder', 'qwen2.5:0.5b')
   await expect(page.getByRole('checkbox', { name: 'Judge' })).not.toBeChecked()
@@ -181,4 +187,45 @@ test('a provider keeps credentials out of the page and saves each model independ
   await expect(form.getByText('Key saved')).toHaveCount(0)
   await expect(form.getByRole('switch', { name: 'Enable Gemini' })).not.toBeChecked()
   expect(requests).toEqual(['PUT', 'PUT', 'DELETE'])
+})
+
+test('Gemini free tier offers approved IDs, drops prices and keeps the saved key', async ({
+  page,
+}) => {
+  const data = await setup(page)
+  data.services.gemini.key_saved = true
+  const form = page.locator('.providers')
+  const gemini = form.locator('.provider-picker').getByRole('button', { name: /Gemini/ })
+  await page.reload()
+  await gemini.click()
+  await form.getByRole('switch', { name: 'Enable Gemini' }).check()
+  await form.getByRole('checkbox', { name: 'Use Gemini Free Tier' }).check()
+  await expect(form.getByLabel('Input / 1M')).toHaveCount(0)
+  const defender = form.getByLabel('Defender model ID')
+  await expect(defender).toHaveValue('gemini-3.5-flash-lite')
+  await defender.selectOption('gemini-2.5-flash-lite')
+  await form.getByRole('switch', { name: /Share with all/ }).check()
+  await page.route('**/api/admin/providers/gemini', async (route) => {
+    const body = route.request().postDataJSON()
+    expect(body).toEqual({
+      revision: 0,
+      options: {
+        enabled: true,
+        share: true,
+        free_tier: true,
+        judge: null,
+        defender: {
+          model: 'gemini-2.5-flash-lite',
+          input_micros_per_1k: 0,
+          output_micros_per_1k: 0,
+        },
+      },
+    })
+    data.services.gemini = { ...data.services.gemini, ...body.options, revision: 1 }
+    await route.fulfill({ status: 204 })
+  })
+  await form.getByRole('button', { name: 'Save provider' }).click()
+  await expect(gemini).toContainText('Shared · Free')
+  await expect(defender).toHaveValue('gemini-2.5-flash-lite')
+  await expect(form.getByLabel('Gemini API key')).toHaveValue('')
 })

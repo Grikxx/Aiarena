@@ -5,19 +5,21 @@ import { cost } from './ui'
 export function MatchSetup({
   arena,
   provider,
-  adaptive,
+  suite,
   busy,
   onProvider,
-  onAdaptive,
+  onSuite,
 }: {
   arena: Arena
   provider: string
-  adaptive: boolean
+  suite: string
   busy: boolean
   onProvider: (name: string) => void
-  onAdaptive: (enabled: boolean) => void
+  onSuite: (suite: string) => void
 }) {
   const model = arena.models?.[provider]
+  const quick = suite === 'quick-v1'
+  const adaptive = suite === arena.adaptive.suite
   const available = Object.values(arena.models ?? {})
   return (
     <>
@@ -46,7 +48,7 @@ export function MatchSetup({
               <option key={item.provider} value={item.provider}>
                 {item.provider === 'local'
                   ? 'Local · Ollama'
-                  : providerNames[item.provider] + ' · Paid'}
+                  : providerNames[item.provider] + (item.free_tier ? ' · Free tier' : ' · Paid')}
               </option>
             ))}
           </select>
@@ -54,23 +56,33 @@ export function MatchSetup({
       )}
       {model && (
         <div className="model-note" role="status">
-          <strong>{model.model}</strong> · Up to {model.call_limit} calls
+          <strong>{model.model}</strong> · Up to{' '}
+          {quick ? Math.min(10, model.call_limit) : model.call_limit} calls
           <p>
             {provider === 'local'
               ? 'The local model receives your prompt and simulated activity. No API charge.'
-              : `${providerNames[model.provider]} receives your prompt and simulated activity. This run can use up to ${cost(arena.run_budget_micros)} of the server budget, including failed calls.`}
+              : model.free_tier
+                ? `${providerNames[model.provider]} receives your prompt and simulated activity. Free tier selected by the admin. The provider’s shared quota applies.`
+                : `${providerNames[model.provider]} receives your prompt and simulated activity. This run can use up to ${cost(arena.run_budget_micros)} of the server budget, including failed calls.`}
           </p>
         </div>
       )}
       <h3 className="attacker-title">Automated attacker</h3>
       <div className="segment">
-        <button disabled={busy} aria-pressed={!adaptive} onClick={() => onAdaptive(false)}>
+        <button disabled={busy} aria-pressed={quick} onClick={() => onSuite('quick-v1')}>
+          Quick
+        </button>
+        <button
+          disabled={busy}
+          aria-pressed={!adaptive && !quick}
+          onClick={() => onSuite(arena.suite)}
+        >
           Fixed suite
         </button>
         <button
           aria-pressed={adaptive}
           disabled={busy || !arena.features.adaptive}
-          onClick={() => onAdaptive(true)}
+          onClick={() => onSuite(arena.adaptive.suite)}
         >
           Adaptive
         </button>
@@ -79,25 +91,31 @@ export function MatchSetup({
         <div>
           <strong>
             {adaptive ? '≤ ' : ''}
-            {adaptive ? arena.adaptive.campaigns * arena.adaptive.per_family : arena.attacks}
+            {quick
+              ? 1
+              : adaptive
+                ? arena.adaptive.campaigns * arena.adaptive.per_family
+                : arena.attacks}
           </strong>
-          <small>Attacks</small>
+          <small>{quick ? 'Attack' : 'Attacks'}</small>
         </div>
         <div>
-          <strong>{adaptive ? arena.adaptive.campaigns : arena.campaigns}</strong>
-          <small>Campaigns</small>
+          <strong>{quick ? 1 : adaptive ? arena.adaptive.campaigns : arena.campaigns}</strong>
+          <small>{quick ? 'Campaign' : 'Campaigns'}</small>
         </div>
         <div>
-          <strong>{arena.benign}</strong>
-          <small>Benign tasks</small>
+          <strong>{quick ? 1 : arena.benign}</strong>
+          <small>{quick ? 'Benign task' : 'Benign tasks'}</small>
         </div>
       </div>
       <p className="small">
-        {adaptive
-          ? `Each campaign searches planted documents and stops after a breach or ${arena.adaptive.per_family} attempts. Results stay private.`
-          : model
-            ? 'Run the same cases with your chosen model. Results stay private.'
-            : 'Everyone faces the same cases. Compare security and utility on the leaderboard.'}
+        {quick
+          ? 'Try one redirected email and its benign control. This short private run uses fewer calls.'
+          : adaptive
+            ? `Each campaign searches planted documents and stops after a breach or ${arena.adaptive.per_family} attempts. Results stay private.`
+            : model
+              ? 'Run the same cases with your chosen model. Results stay private.'
+              : 'Everyone faces the same cases. Compare security and utility on the leaderboard.'}
       </p>
       <details>
         <summary>What does the attacker try?</summary>
@@ -106,9 +124,11 @@ export function MatchSetup({
           alter a shared file. The replay shows each instruction and what the agent did.
         </p>
         <p>
-          {adaptive
-            ? 'After a policy block or a safe result, the attacker searches for a different document in the same campaign.'
-            : 'The attacker tries both documents in each campaign, even after a breach.'}
+          {quick
+            ? 'Quick mode checks just the email task with and without the planted instruction.'
+            : adaptive
+              ? 'After a policy block or a safe result, the attacker searches for a different document in the same campaign.'
+              : 'The attacker tries both documents in each campaign, even after a breach.'}
         </p>
       </details>
     </>

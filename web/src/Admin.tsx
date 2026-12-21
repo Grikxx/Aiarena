@@ -49,7 +49,7 @@ function Spending({ data, refresh }: { data: Settings; refresh: () => void }) {
         <p>
           {daily && limits.run_budget_micros
             ? 'Includes open reservations across all players.'
-            : 'Cloud calls are off. Both budgets must be above zero.'}
+            : 'Paid calls are off. Free options still work at $0.'}
         </p>
       </div>
       <form key={data.revision} onSubmit={submit} onChange={clear}>
@@ -114,6 +114,7 @@ function Providers({ data, refresh }: { data: Settings; refresh: () => void }) {
             <small>
               <span className={'signal' + (item.enabled ? ' enabled' : '')} />
               {item.enabled ? (item.share ? 'Shared' : 'Admin only') : 'Off'}
+              {item.free_tier && ' · Free'}
             </small>
           </button>
         ))}
@@ -167,11 +168,11 @@ export function Admin() {
             </p>
           </div>
           <div className="aside-note">
-            <strong>Before enabling a cloud provider</strong>
+            <strong>Using a cloud API key</strong>
             <p>
-              Enter the current rates for a text-only model. Allow for any higher rates or fees.
-              Aiarena estimates costs from these numbers. Set a spending limit with the provider
-              too.
+              Aiarena cannot check your provider’s billing plan. Use a separate free project and
+              disable free mode here before changing its billing. For paid models, enter current
+              rates and set a provider spending limit too.
             </p>
           </div>
         </aside>

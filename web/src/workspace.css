@@ -132,3 +132,4 @@ textarea.policy-box { background: #122d29; border-color: #173a35; border-radius:
   textarea.policy-box { font-size: 12px; min-height: 265px; padding: 11px }
   .editor-actions .secondary { padding: 8px 12px }
 }
+.setup .segment button { padding-inline: 5px; min-width: 0; text-wrap: balance }

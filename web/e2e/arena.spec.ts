@@ -327,3 +327,39 @@ test('model selection is private and a failed paid attempt shows the reserved am
   await expect(page.getByText(/unknown usage/)).toBeVisible()
   await fits(page)
 })
+
+test('free tier defaults to private Quick and refuses a paid switch', async ({ page }) => {
+  await page.route('**/api/arena', async (route) => {
+    const response = await route.fetch()
+    const arena = await response.json()
+    const gemini = {
+      provider: 'gemini',
+      model: 'gemini-3.5-flash-lite',
+      free_tier: true,
+      call_limit: 60,
+      revision: 2,
+      input_micros_per_1k: 0,
+      output_micros_per_1k: 0,
+    }
+    await route.fulfill({ response, json: { ...arena, models: { gemini } } })
+  })
+  await page.route('**/api/matches', async (route) => {
+    const params = route.request().postDataJSON()
+    expect(params.provider).toBe('gemini')
+    expect(params.listed).toBe(false)
+    expect(params.free_only).toBe(true)
+    expect(params.suite).toBe('quick-v1')
+    await route.fulfill({ status: 422, json: { detail: 'Model unavailable. Refresh the editor.' } })
+  })
+  await page.goto('/')
+  await enter(page, 'free_' + randomUUID().slice(0, 8), randomUUID())
+  await page.getByLabel('Defender model').selectOption({ label: 'Gemini · Free tier' })
+  await expect(page.getByRole('button', { name: 'Quick' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.model-note')).toContainText('Up to 10 calls')
+  await expect(page.locator('.model-note')).toContainText('Gemini receives your prompt')
+  await expect(page.getByLabel('List this score publicly')).toHaveCount(0)
+  await page.setViewportSize({ width: 320, height: 800 })
+  await fits(page)
+  await page.getByRole('button', { name: 'Save and run match' }).click()
+  await expect(page.getByRole('alert')).toContainText('Refresh the editor')
+})

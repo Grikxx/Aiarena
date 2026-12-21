@@ -39,3 +39,8 @@
   .admin .service-actions .remove { margin-inline: auto }
   .app-nav nav.admin-nav a svg { display: none }
 }
+.free-selection { margin: 14px 0; padding: 13px 15px; border: 1px solid #cde1d5; border-radius: 9px; background: #f4faf6 }
+.free-selection p, .free-selection .row { margin-top: 7px }
+.free-selection .text-button { font-weight: 550; font-size: 12px }
+.free-selection .row { gap: 6px 18px }
+.admin .model-fields select { min-width: 0 }

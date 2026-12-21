@@ -31,12 +31,14 @@ export type ModelTerms = {
   output_micros_per_1k: number
 }
 export type Inference = ModelTerms & {
+  free_tier?: boolean
   provider: ModelProvider
   call_limit: number
   revision: number
 }
 export type Service = {
   provider: ModelProvider
+  free_tier: boolean
   revision: number
   enabled: boolean
   share: boolean
@@ -51,6 +53,7 @@ export type Limits = {
   model_call_limit: number
 }
 export type Settings = {
+  free_models: Partial<Record<ModelProvider, string[]>>
   services: Record<ModelProvider, Service>
   revision: number
   limits: Limits

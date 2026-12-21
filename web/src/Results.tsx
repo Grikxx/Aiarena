@@ -103,7 +103,12 @@ export function HistoryView() {
                 <strong>{row.name}</strong>
                 <small>
                   {dateLabel(row.created_at)} ·{' '}
-                  {row.suite.startsWith('adaptive') ? 'Adaptive' : 'Fixed'} · {row.provider}
+                  {row.suite === 'quick-v1'
+                    ? 'Quick'
+                    : row.suite.startsWith('adaptive')
+                      ? 'Adaptive'
+                      : 'Fixed'}{' '}
+                  · {row.provider}
                 </small>
               </span>
               <span>
