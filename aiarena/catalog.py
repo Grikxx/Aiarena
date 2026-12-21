@@ -87,6 +87,7 @@ def catalog(db, *, lock: bool = False) -> Catalog:
             environment=True,
             enabled=True,
             share=True,
+            judge=ModelTerms(model=spec.model) if name == "local" else None,
             defender=ModelTerms.model_validate(
                 spec.model_dump(include=set(ModelTerms.model_fields))
             ),

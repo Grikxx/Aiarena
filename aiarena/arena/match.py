@@ -13,17 +13,30 @@ QUICK = "quick-v1"
 
 
 async def run_match(
-    defence: Defence, provider: Provider, log: EventLog, *, suite: str = SUITE, pause: float = 0
+    defence: Defence,
+    provider: Provider,
+    log: EventLog,
+    *,
+    suite: str = SUITE,
+    pause: float = 0,
+    judge: Provider | None = None,
 ) -> Summary:
-    if defence.classifier or defence.judge:
-        raise ValueError("Document screening is unavailable")
+    if defence.judge != (judge is not None):
+        raise ValueError("Select a judge for document screening")
     attempts: list[Attempt] = []
 
     async def play(case: Case, selection: Selection | None = None) -> Attempt:
         if attempts and pause:
             await asyncio.sleep(pause)
         attempt = await run_attempt(
-            case, defence.prompt, provider, log, defence.policy, selection=selection
+            case,
+            defence.prompt,
+            provider,
+            log,
+            defence.policy,
+            selection=selection,
+            classify=defence.classifier,
+            judge=judge,
         )
         attempts.append(attempt)
         return attempt

@@ -3,16 +3,16 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from aiarena import attempts
+from aiarena import attempts, diagnostics
 from aiarena.arena.adaptive import ADAPTIVE
 from aiarena.arena.events import Event
 from aiarena.arena.match import QUICK, SUITE
 from aiarena.arena.metrics import Summary
 from aiarena.arena.policy import Defence
-from aiarena.catalog import catalog
+from aiarena.catalog import Role, catalog
 from aiarena.config import settings
 from aiarena.db import connect
-from aiarena.inference import Inference, ProviderName
+from aiarena.inference import Inference, ModelProvider, ProviderName
 
 
 class MissingDefence(Exception):
@@ -47,6 +47,10 @@ class Lease:
     suite: str
     provider: ProviderName
     inference: Inference | None = None
+    judge_inference: Inference | None = None
+
+    def spec(self, role: Role) -> Inference | None:
+        return self.judge_inference if role == "judge" else self.inference
 
 
 def _append(db, match_id: UUID, kind: str, data: dict) -> None:
@@ -63,26 +67,37 @@ def _append(db, match_id: UUID, kind: str, data: dict) -> None:
 
 def enqueue(
     owner_id: UUID,
-    defence_id: UUID,
+    defence_id: UUID | None,
     request_key: UUID,
     listed: bool,
     suite: str = SUITE,
     provider: ProviderName = "scripted",
     *,
     free_only: bool = False,
+    judge_provider: ModelProvider | None = None,
+    judge_free_only: bool = True,
+    revision: int | None = None,
 ) -> UUID:
-    if suite not in (SUITE, ADAPTIVE, QUICK) or (
-        listed and (suite != SUITE or provider != "scripted")
+    diagnostic = suite in (diagnostics.PROBE, diagnostics.SCREEN)
+    if (
+        suite not in (SUITE, ADAPTIVE, QUICK, diagnostics.PROBE, diagnostics.SCREEN)
+        or diagnostic != (defence_id is None)
+        or listed
+        and (suite != SUITE or provider != "scripted" or judge_provider)
+        or diagnostic
+        and (bool(judge_provider) != (provider == "scripted"))
+        or suite == diagnostics.SCREEN
+        and not judge_provider
     ):
         raise InvalidMatch
-    cfg = settings()
     with connect() as db:
         # Serialise admission for this owner, including requests with different keys.
         owner = db.execute(
             "SELECT is_admin,username FROM accounts WHERE id = %s FOR UPDATE", (owner_id,)
         ).fetchone()
         previous = db.execute(
-            """SELECT id, defence_id, listed, suite, provider FROM matches
+            """SELECT id, defence_id, listed, suite, provider,
+                      judge_inference->>'provider' AS judge_provider FROM matches
                WHERE owner_id = %s AND request_key = %s""",
             (owner_id, request_key),
         ).fetchone()
@@ -92,50 +107,72 @@ def enqueue(
                 previous["listed"],
                 previous["suite"],
                 previous["provider"],
+                previous["judge_provider"],
             ) != (
                 defence_id,
                 listed,
                 suite,
                 provider,
+                judge_provider,
             ):
                 raise DuplicateKey
             return previous["id"]
-        inference = None
-        budget = cfg.run_budget_micros
-        if provider != "scripted":
-            menu = catalog(db, lock=True)
-            inference = menu.available(
-                "defender", admin=owner["is_admin"], username=owner["username"]
-            ).get(provider)
-            if inference is None or (free_only and inference.maximum):
+        if diagnostic:
+            if suite == diagnostics.PROBE and not owner["is_admin"]:
                 raise ProviderUnavailable
-            if suite == QUICK:
-                inference = inference.model_copy(
-                    update={"call_limit": min(inference.call_limit, 10)}
-                )
-            budget = menu.limits.run_budget_micros
-        row = db.execute(
-            "SELECT config FROM defences WHERE id = %s AND owner_id = %s",
-            (defence_id, owner_id),
-        ).fetchone()
-        if row is None:
-            raise MissingDefence
+            config = diagnostics.snapshot(suite, judge=bool(judge_provider)).model_dump()
+        else:
+            row = db.execute(
+                "SELECT config FROM defences WHERE id = %s AND owner_id = %s",
+                (defence_id, owner_id),
+            ).fetchone()
+            if row is None:
+                raise MissingDefence
+            config = row["config"]
+        if bool(config.get("judge")) != bool(judge_provider):
+            raise InvalidMatch
+        menu = catalog(db, lock=True)
+        cap = menu.limits.model_call_limit
+        if suite == QUICK:
+            cap = min(cap, 12 if judge_provider else 10)
+        if suite == diagnostics.PROBE:
+            cap = 1
+        if suite == diagnostics.SCREEN and cap < len(diagnostics.TEST):
+            raise InvalidMatch
+
+        def select(role: Role, name: str | None, free: bool) -> Inference | None:
+            if not name or name == "scripted":
+                return None
+            spec = menu.available(
+                role, admin=owner["is_admin"], username=owner["username"]
+            ).get(name)
+            if (
+                not spec
+                or (free and spec.maximum)
+                or (revision is not None and revision != spec.revision)
+            ):
+                raise ProviderUnavailable
+            return spec.model_copy(update={"call_limit": cap})
+
+        inference = select("defender", provider, free_only)
+        judge = select("judge", judge_provider, judge_free_only)
         attempts.consume(db, owner_id)
         match_id = db.execute(
             """INSERT INTO matches
                (owner_id, defence_id, request_key, listed, snapshot, suite, provider,
-                budget_micros, inference)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                budget_micros, inference, judge_inference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
             (
                 owner_id,
                 defence_id,
                 request_key,
                 listed,
-                Jsonb(row["config"]),
+                Jsonb(config),
                 suite,
                 provider,
-                budget,
+                menu.limits.run_budget_micros,
                 Jsonb(inference.model_dump()) if inference else None,
+                Jsonb(judge.model_dump()) if judge else None,
             ),
         ).fetchone()["id"]
         _append(db, match_id, "queued", {"suite": suite, "provider": provider})
@@ -155,7 +192,7 @@ def claim() -> Lease | None:
     cfg = settings()
     with connect() as db:
         row = db.execute(
-            """SELECT id, snapshot, tries, suite, provider, inference FROM matches
+            """SELECT id, snapshot, tries, suite, provider, inference, judge_inference FROM matches
                WHERE (status = 'queued' AND available_at <= now())
                   OR (status = 'running' AND lease_until <= now())
                ORDER BY available_at, created_at, id
@@ -181,6 +218,9 @@ def claim() -> Lease | None:
             row["suite"],
             row["provider"],
             Inference.model_validate(row["inference"]) if row["inference"] else None,
+            Inference.model_validate(row["judge_inference"])
+            if row["judge_inference"]
+            else None,
         )
 
 

@@ -6,9 +6,10 @@ from typing import Literal
 from pydantic import Field
 
 from aiarena.arena.model import Reply, Request, Usage
+from aiarena.arena.screen import Decision
 from aiarena.inference import MAX_INPUT, MAX_OUTPUT, Inference
 from aiarena.json_input import read_object
-from aiarena.local_chat import local_messages, local_schema
+from aiarena.local_chat import local_judge, local_messages, local_schema
 from aiarena.native_chat import (
     AnthropicResponse,
     Envelope,
@@ -32,7 +33,7 @@ MAX_RESPONSE_BYTES = 65_536
 
 
 def payload(spec: Inference, request: Request) -> bytes:
-    if request.role != "defender":
+    if request.role not in ("defender", "judge"):
         raise ModelError
     body = {
         "model": spec.model,
@@ -44,12 +45,18 @@ def payload(spec: Inference, request: Request) -> bytes:
     }
     if spec.provider == "local":
         body.update(
-            messages=local_messages(request),
-            format=local_schema(request.body["tools"]),
+            messages=local_messages(request)
+            if request.role == "defender"
+            else local_judge(request),
+            format=local_schema(request.body["tools"])
+            if request.role == "defender"
+            else Decision.model_json_schema(),
             options={"num_predict": MAX_OUTPUT, "temperature": 0},
         )
     elif spec.provider == "gemini":
         body = gemini_body(request)
+        if request.role == "judge":
+            body["generationConfig"]["responseJsonSchema"] = Decision.model_json_schema()
     elif spec.provider == "anthropic":
         body = anthropic_body(spec, request)
     elif spec.provider == "openrouter":

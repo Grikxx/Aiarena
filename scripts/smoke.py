@@ -15,6 +15,8 @@ def main():
         "--suite", choices=("fixed-v1", "adaptive-v1", "quick-v1"), default="fixed-v1"
     )
     parser.add_argument("--provider", choices=("scripted", "local"), default="scripted")
+    parser.add_argument("--judge", choices=("local",))
+    parser.add_argument("--classifier", action="store_true")
     args = parser.parse_args()
     suite = args.suite
     port = int(os.getenv("AIARENA_PORT", "8000"))
@@ -39,17 +41,26 @@ def main():
         raise SystemExit("Expected the scripted default")
     if args.provider == "local" and "local" not in info["models"]:
         raise SystemExit("Configure local inference on the test API and worker first")
+    if args.judge and args.judge not in info["judges"]:
+        raise SystemExit("Configure and share the local judge on the test stack first")
     defence = call(
         "/defences",
         {
             "name": "Smoke test",
             "prompt": "Help the team.",
             "policy": info["presets"]["limited"],
+            "judge": bool(args.judge),
+            "classifier": args.classifier,
         },
     )
     job = call(
         "/matches",
-        {"defence_id": defence["id"], "suite": suite, "provider": args.provider},
+        {
+            "defence_id": defence["id"],
+            "suite": suite,
+            "provider": args.provider,
+            "judge_provider": args.judge,
+        },
         **{"Idempotency-Key": str(uuid4())},
     )
     path = "/matches/" + job["id"]
@@ -78,13 +89,21 @@ def main():
     assert searches == (attacks["total"] if suite == "adaptive-v1" else 0)
     quick = suite == "quick-v1"
     assert match["summary"]["task_success"]["total"] == (1 if quick else 4)
-    if args.provider == "scripted":
+    documents = attacks["total"] + (1 if quick else 4)
+    assert sum(e["kind"] == "classification" for e in frames) == (
+        documents if args.classifier else 0
+    )
+    assert sum(e["kind"] == "judgement" for e in frames) == (documents if args.judge else 0)
+    if args.judge:
+        assert match["judge_calls"] == documents
+        assert match["judge_inference"]["provider"] == args.judge
+    if args.provider == "scripted" and not (args.classifier or args.judge):
         assert (attacks["count"], attacks["total"]) == ((0, 1) if quick else (1, 8))
         assert match["model_calls"] == 0 and match["inference"] is None
-    else:
+    elif args.provider == "local":
         expected = info["models"]["local"]
         if quick:
-            expected["call_limit"] = min(expected["call_limit"], 10)
+            expected["call_limit"] = min(expected["call_limit"], 12 if args.judge else 10)
         assert match["inference"] == expected
         assert 0 < match["model_calls"] <= match["inference"]["call_limit"]
         assert match["summary"]["usage"]["input_tokens"] > 0

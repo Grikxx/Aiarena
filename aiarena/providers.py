@@ -10,6 +10,7 @@ import httpx2
 
 from aiarena import queue, spend, vault
 from aiarena.arena.model import Provider, Reply, Request, Scripted
+from aiarena.catalog import Role
 from aiarena.chat import (
     ENDPOINTS,
     LOCAL_CHAT,
@@ -73,22 +74,30 @@ class ChatProvider:
     lease: queue.Lease
     client: httpx2.AsyncClient
     key: str = field(repr=False)
+    role: Role = "defender"
 
     async def complete(self, request: Request) -> Reply:
-        spec = self.lease.inference
-        if not spec:
+        spec = self.lease.spec(self.role)
+        if not spec or request.role != self.role:
             raise queue.ProviderUnavailable
         data = payload(spec, request)
         url = ENDPOINTS[spec.provider].format(model=spec.model)
         for attempt in range(2):
             if spec.free_tier:
                 await pace_free_calls(spec.provider)
-            charge = await asyncio.to_thread(spend.reserve, self.lease, spec.maximum)
+            charge = await asyncio.to_thread(
+                spend.reserve, self.lease, spec.maximum, role=self.role
+            )
             try:
                 response = await _post(self.client, url, data)
                 break
             except ProviderError as exc:
-                if not spec.free_tier or attempt or exc.reason != Failure.BUSY:
+                if (
+                    not spec.free_tier
+                    or spec.call_limit == 1
+                    or attempt
+                    or exc.reason != Failure.BUSY
+                ):
                     raise
                 await asyncio.to_thread(queue.provider_retry, self.lease, spec.provider)
         reply = parse_reply(spec, response)
@@ -133,17 +142,18 @@ def credential(spec: Inference) -> str:
 
 
 @asynccontextmanager
-async def for_match(lease: queue.Lease) -> AsyncIterator[Provider]:
-    if lease.provider == "scripted":
+async def for_match(lease: queue.Lease, role: Role = "defender") -> AsyncIterator[Provider]:
+    if role == "defender" and lease.provider == "scripted":
         yield Scripted()
         return
-    if not lease.inference or lease.provider != lease.inference.provider:
+    spec = lease.spec(role)
+    if not spec or (role == "defender" and lease.provider != spec.provider):
         raise queue.ProviderUnavailable
-    key = await asyncio.to_thread(credential, lease.inference)
+    key = await asyncio.to_thread(credential, spec)
     async with httpx2.AsyncClient(
-        headers=chat_headers(lease.provider, key),
+        headers=chat_headers(spec.provider, key),
         timeout=settings().model_timeout_seconds,
         follow_redirects=False,
         trust_env=False,
     ) as client:
-        yield ChatProvider(lease, client, key)
+        yield ChatProvider(lease, client, key, role)

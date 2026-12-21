@@ -2,11 +2,11 @@ import argparse
 import asyncio
 import logging
 import time
-from contextlib import suppress
+from contextlib import AsyncExitStack, suppress
 
 import psycopg
 
-from aiarena import queue, vault
+from aiarena import diagnostics, queue, vault
 from aiarena.arena.events import Event, EventLog
 from aiarena.arena.match import run_match
 from aiarena.arena.model import Provider
@@ -43,7 +43,7 @@ async def heartbeat(lease: queue.Lease) -> None:
         await asyncio.to_thread(queue.renew, lease)
 
 
-async def execute(lease: queue.Lease, provider: Provider):
+async def execute(lease: queue.Lease, provider: Provider, judge: Provider | None = None):
     with connect() as db:
         db.autocommit = True
 
@@ -51,14 +51,19 @@ async def execute(lease: queue.Lease, provider: Provider):
             if event.kind != "match_finished":
                 queue.record(db, lease, event)
 
+        if lease.suite in (diagnostics.SCREEN, diagnostics.PROBE):
+            return await diagnostics.run_diagnostic(
+                lease.suite, provider, judge, EventLog(save)
+            )
+
         pause = settings().demo_pause_ms / 1000 if lease.provider == "scripted" else 0
         return await run_match(
-            lease.defence, provider, EventLog(save), suite=lease.suite, pause=pause
+            lease.defence, provider, EventLog(save), suite=lease.suite, pause=pause, judge=judge
         )
 
 
-async def with_heartbeat(lease: queue.Lease, provider: Provider):
-    work = asyncio.create_task(execute(lease, provider))
+async def with_heartbeat(lease: queue.Lease, provider: Provider, judge: Provider | None = None):
+    work = asyncio.create_task(execute(lease, provider, judge))
     beat = asyncio.create_task(heartbeat(lease))
     try:
         await asyncio.wait((work, beat), return_when=asyncio.FIRST_COMPLETED)
@@ -72,10 +77,16 @@ async def with_heartbeat(lease: queue.Lease, provider: Provider):
 
 
 async def run_job(lease: queue.Lease, scripted: Provider | None):
-    async with for_match(lease) as provider:
+    async with AsyncExitStack() as stack:
+        provider = await stack.enter_async_context(for_match(lease))
+        judge = (
+            await stack.enter_async_context(for_match(lease, "judge"))
+            if lease.judge_inference
+            else None
+        )
         if scripted is not None and lease.provider == "scripted":
             provider = scripted
-        return await with_heartbeat(lease, provider)
+        return await with_heartbeat(lease, provider, judge)
 
 
 def work_once(provider: Provider | None = None) -> bool:

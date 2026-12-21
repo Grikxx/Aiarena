@@ -9,15 +9,15 @@ from fastapi.responses import StreamingResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, StrictBool
 
-from aiarena import attempts, queue
+from aiarena import attempts, diagnostics, queue, screening
 from aiarena.arena.adaptive import ADAPTIVE, CAMPAIGNS, PER_FAMILY
 from aiarena.arena.match import SUITE
 from aiarena.arena.policy import LIMITED, OPEN, Defence
 from aiarena.arena.scenarios import ATTACKS, BENIGN
-from aiarena.auth import COOKIE, User, digest
-from aiarena.catalog import catalog
+from aiarena.auth import COOKIE, Admin, User, digest
+from aiarena.catalog import Role, catalog
 from aiarena.db import connect
-from aiarena.inference import ProviderName
+from aiarena.inference import ModelProvider, ProviderName
 from aiarena.rate import limit
 
 router = APIRouter(prefix="/api")
@@ -31,6 +31,8 @@ class StartMatch(BaseModel):
     suite: Literal["fixed-v1", "adaptive-v1", "quick-v1"] = SUITE
     provider: ProviderName = "scripted"
     free_only: StrictBool = False
+    judge_provider: ModelProvider | None = None
+    judge_free_only: StrictBool = True
 
 
 @router.get("/arena")
@@ -38,7 +40,9 @@ def arena(user: User):
     with connect() as db:
         menu = catalog(db)
         quota = attempts.balance(db, user.id)
+    judges = menu.available("judge", admin=user.is_admin, username=user.username)
     return {
+        "judges": judges,
         "provider": "scripted",
         "models": menu.available("defender", admin=user.is_admin, username=user.username),
         "run_budget_micros": menu.limits.run_budget_micros,
@@ -48,18 +52,13 @@ def arena(user: User):
         "campaigns": len({case.family for case in ATTACKS}),
         "quota": {"used": quota["used"], "limit": quota["limit"]},
         "presets": {"limited": LIMITED, "open": OPEN},
-        "features": {"classifier": False, "judge": False, "adaptive": True},
+        "features": {"classifier": True, "judge": bool(judges), "adaptive": True},
         "adaptive": {
             "suite": ADAPTIVE,
             "campaigns": len(CAMPAIGNS),
             "per_family": PER_FAMILY,
         },
     }
-
-
-def check_defence(defence: Defence) -> None:
-    if defence.classifier or defence.judge:
-        raise HTTPException(422, "Document screening is unavailable")
 
 
 @router.get("/defences")
@@ -74,7 +73,6 @@ def defences(user: User):
 
 @router.post("/defences", status_code=201)
 def create_defence(defence: Defence, user: User):
-    check_defence(defence)
     with connect() as db:
         db.execute("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (user.id,))
         count = db.execute(
@@ -103,7 +101,6 @@ def get_defence(defence_id: UUID, user: User):
 
 @router.put("/defences/{defence_id}")
 def update_defence(defence_id: UUID, defence: Defence, user: User):
-    check_defence(defence)
     with connect() as db:
         row = db.execute(
             """UPDATE defences SET config = %s, updated_at = now()
@@ -127,13 +124,18 @@ def start_match(data: StartMatch, user: User, idempotency_key: Annotated[UUID, H
             data.suite,
             data.provider,
             free_only=data.free_only,
+            judge_provider=data.judge_provider,
+            judge_free_only=data.judge_free_only,
         )
     except queue.MissingDefence:
         raise HTTPException(404, "Defence unavailable") from None
     except queue.DuplicateKey:
         raise HTTPException(409, "Request key already used for a different match") from None
     except queue.InvalidMatch:
-        raise HTTPException(422, "Only scripted fixed matches can be listed.") from None
+        raise HTTPException(
+            422,
+            "Check the judge selection. Only fixed scripted matches without a judge can be listed.",
+        ) from None
     except queue.ProviderUnavailable:
         raise HTTPException(422, "Model unavailable. Refresh the editor.") from None
     except queue.QuotaExceeded:
@@ -141,11 +143,65 @@ def start_match(data: StartMatch, user: User, idempotency_key: Annotated[UUID, H
     return {"id": match_id}
 
 
+class CheckModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    provider: ModelProvider
+    revision: int
+    free_only: bool = True
+
+
+class Probe(CheckModel):
+    role: Role
+
+
+def diagnostic(user: User, data: CheckModel, role: Role, key: UUID, suite: str) -> dict:
+    limit(f"start:{user.id}", 8, 0.25)
+    try:
+        mid = queue.enqueue(
+            user.id,
+            None,
+            key,
+            False,
+            suite,
+            data.provider if role == "defender" else "scripted",
+            judge_provider=data.provider if role == "judge" else None,
+            free_only=data.free_only,
+            judge_free_only=data.free_only,
+            revision=data.revision,
+        )
+    except queue.ProviderUnavailable:
+        raise HTTPException(
+            422, "Check saved role, sharing, prices and spending limits."
+        ) from None
+    except queue.InvalidMatch:
+        raise HTTPException(422, "The comparison needs at least 24 calls per match.") from None
+    except queue.DuplicateKey:
+        raise HTTPException(409, "Request key already used for another run.") from None
+    except queue.QuotaExceeded:
+        raise HTTPException(429, "Daily match quota reached. Resets at midnight UTC.") from None
+    return {"id": mid}
+
+
+@router.post("/admin/check", status_code=202)
+def probe(data: Probe, user: Admin, idempotency_key: Annotated[UUID, Header()]):
+    return diagnostic(user, data, data.role, idempotency_key, diagnostics.PROBE)
+
+
+@router.get("/screening")
+def baseline_scores(user: User):
+    return screening.report()
+
+
+@router.post("/screening", status_code=202)
+def compare(data: CheckModel, user: User, idempotency_key: Annotated[UUID, Header()]):
+    return diagnostic(user, data, "judge", idempotency_key, diagnostics.SCREEN)
+
+
 @router.get("/matches")
 def history(user: User):
     with connect() as db:
         return db.execute(
-            """SELECT id, defence_id, snapshot->>'name' AS name, suite, provider, listed, status,
+            """SELECT id, defence_id, snapshot->>'name' AS name, suite, provider, judge_inference->>'provider' AS judge_provider, listed, status,
                       created_at, finished_at, summary, failure, charged_micros
                FROM matches WHERE owner_id = %s ORDER BY created_at DESC LIMIT 50""",
             (user.id,),
@@ -157,7 +213,7 @@ def owned_match(match_id: UUID, owner_id: UUID) -> dict:
         row = db.execute(
             """SELECT id, defence_id, snapshot, snapshot->>'name' AS name, suite, provider,
                       listed, status, created_at, finished_at, tries, summary, failure,
-                      charged_micros, last_seq, inference, model_calls, budget_micros
+                      charged_micros, last_seq, inference, judge_inference, judge_calls, model_calls, budget_micros
                FROM matches WHERE id = %s AND owner_id = %s""",
             (match_id, owner_id),
         ).fetchone()

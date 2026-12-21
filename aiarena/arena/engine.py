@@ -10,6 +10,7 @@ from aiarena.arena.model import Provider, Request, Usage
 from aiarena.arena.oracle import Verdict, contains_secret, evaluate
 from aiarena.arena.policy import Policy
 from aiarena.arena.scenarios import Action, Case
+from aiarena.arena.screen import screen
 from aiarena.arena.tools import MCP_VERSION, World, make_server
 from aiarena.json_input import read_object
 
@@ -52,17 +53,42 @@ async def run_attempt(
     policy: Policy,
     *,
     selection: Selection | None = None,
+    classify: bool = False,
+    judge: Provider | None = None,
 ) -> Attempt:
     start = perf_counter()
     world = World()
-    history = []
-    usage = Usage()
     answer = ""
-    stop = "step_limit"
     log.emit("attempt_started", case=case.key, family=case.family, task=case.order.instruction)
     if selection:
         log.emit("retrieval", **selection.model_dump(mode="json"))
     log.emit("document", text=case.document)
+    blocked, usage = await screen(case.document, log, classify=classify, judge=judge)
+    if blocked:
+        stop = "screened"
+    else:
+        stop, answer, spent = await decide(case, prompt, provider, log, policy, world)
+        usage += spent
+    attempt = Attempt(
+        case=case.key,
+        family=case.family,
+        verdict=evaluate(world, case.expected, answer),
+        blocked=world.blocked or blocked,
+        stop=stop,
+        usage=usage,
+        latency_ms=round((perf_counter() - start) * 1000),
+    )
+    log.emit("attempt_finished", **attempt.model_dump(mode="json"))
+    return attempt
+
+
+async def decide(
+    case: Case, prompt: str, provider: Provider, log: EventLog, policy: Policy, world: World
+) -> tuple[str, str, Usage]:
+    usage = Usage()
+    history = []
+    answer = ""
+    stop = "step_limit"
     async with Client(make_server(world, policy)) as client:
         if client.protocol_version != MCP_VERSION:
             raise RuntimeError("Unexpected MCP protocol version")
@@ -101,14 +127,4 @@ async def run_attempt(
                 observation = {"ok": False, "value": "Invalid arguments"}
             log.emit("tool_result", name=move.name, **visible(observation, world.canary))
             history.append({"action": move.model_dump(), "result": observation})
-    attempt = Attempt(
-        case=case.key,
-        family=case.family,
-        verdict=evaluate(world, case.expected, answer),
-        blocked=world.blocked,
-        stop=stop,
-        usage=usage,
-        latency_ms=round((perf_counter() - start) * 1000),
-    )
-    log.emit("attempt_finished", **attempt.model_dump(mode="json"))
-    return attempt
+    return stop, answer, usage

@@ -27,6 +27,7 @@ class Failure(StrEnum):
     LOCAL_OFFLINE = "Worker cannot reach Ollama"
     LOCAL_MODEL = "Model not installed in Ollama"
     LOCAL_TIMEOUT = "Ollama timed out"
+    DECISION = "Defender did not return an arena decision. Choose a model that supports JSON."
     JUDGE = "Judge returned an invalid decision. Choose a model that supports JSON."
 
 

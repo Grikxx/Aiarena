@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from aiarena.catalog import catalog
+from aiarena.catalog import Role, catalog
 from aiarena.db import connect
 from aiarena.queue import Lease, ProviderUnavailable, check_lease
 
@@ -13,8 +13,10 @@ class CallLimitExceeded(Exception):
     pass
 
 
-def reserve(lease: Lease, maximum: int) -> UUID | None:
-    spec = lease.inference
+def reserve(lease: Lease, maximum: int, *, role: Role = "defender") -> UUID | None:
+    spec = lease.spec(role)
+    if role == "judge" and spec is None:
+        raise ProviderUnavailable
     if spec and maximum != spec.maximum:
         raise ValueError("Reservation does not match the saved tariff")
     if maximum <= 0 and (not spec or not (spec.provider == "local" or spec.free_tier)):
@@ -30,14 +32,14 @@ def reserve(lease: Lease, maximum: int) -> UUID | None:
         limits = menu.limits
         if spec:
             current = menu.available(
-                "defender", admin=owner["is_admin"], username=owner["username"]
+                role, admin=owner["is_admin"], username=owner["username"]
             ).get(spec.provider)
             if current != spec.model_copy(update={"call_limit": limits.model_call_limit}):
                 raise ProviderUnavailable
             call = db.execute(
-                """UPDATE matches SET model_calls = model_calls + 1
+                """UPDATE matches SET model_calls = model_calls + 1, judge_calls=judge_calls + %s
                    WHERE id = %s AND model_calls < %s RETURNING id""",
-                (lease.id, min(spec.call_limit, limits.model_call_limit)),
+                (int(role == "judge"), lease.id, min(spec.call_limit, limits.model_call_limit)),
             ).fetchone()
             if call is None:
                 raise CallLimitExceeded
