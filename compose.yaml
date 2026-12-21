@@ -1,15 +1,15 @@
 x-app: &app
-  image: parapet:local
+  image: aiarena:local
   build: .
   environment: &environment
     PGHOST: db
-    PGDATABASE: parapet
-    PGUSER: parapet
+    PGDATABASE: aiarena
+    PGUSER: aiarena
     PGPASSWORD: ${POSTGRES_PASSWORD:?Run python3 scripts/configure.py}
-    PARAPET_DAILY_QUOTA: ${PARAPET_DAILY_QUOTA:-30}
-    PARAPET_RUN_BUDGET_MICROS: ${PARAPET_RUN_BUDGET_MICROS:-0}
-    PARAPET_DAILY_SPEND_MICROS: ${PARAPET_DAILY_SPEND_MICROS:-0}
-    PARAPET_SECURE_COOKIES: ${PARAPET_SECURE_COOKIES:-false}
+    AIARENA_DAILY_QUOTA: ${AIARENA_DAILY_QUOTA:-30}
+    AIARENA_RUN_BUDGET_MICROS: ${AIARENA_RUN_BUDGET_MICROS:-0}
+    AIARENA_DAILY_SPEND_MICROS: ${AIARENA_DAILY_SPEND_MICROS:-0}
+    AIARENA_SECURE_COOKIES: ${AIARENA_SECURE_COOKIES:-false}
   security_opt: [no-new-privileges:true]
   cap_drop: [ALL]
   read_only: true
@@ -19,15 +19,15 @@ services:
   db:
     image: postgres:18.7-bookworm
     environment:
-      POSTGRES_DB: parapet
-      POSTGRES_USER: parapet
+      POSTGRES_DB: aiarena
+      POSTGRES_USER: aiarena
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python3 scripts/configure.py}
     volumes:
       - database:/var/lib/postgresql
     ports:
       - "127.0.0.1::5432"
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "parapet", "-d", "parapet"]
+      test: ["CMD", "pg_isready", "-U", "aiarena", "-d", "aiarena"]
       interval: 2s
       timeout: 3s
       retries: 20
@@ -37,7 +37,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["python", "-m", "parapet.db"]
+    command: ["python", "-m", "aiarena.db"]
 
   api:
     <<: *app
@@ -45,7 +45,7 @@ services:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:${PARAPET_PORT:-8000}:8000"
+      - "127.0.0.1:${AIARENA_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
       interval: 5s
@@ -59,8 +59,8 @@ services:
         condition: service_completed_successfully
     environment:
       <<: *environment
-      PARAPET_DEMO_PAUSE_MS: ${PARAPET_DEMO_PAUSE_MS:-250}
-    command: ["python", "-m", "parapet.worker"]
+      AIARENA_DEMO_PAUSE_MS: ${AIARENA_DEMO_PAUSE_MS:-250}
+    command: ["python", "-m", "aiarena.worker"]
     restart: unless-stopped
 
 volumes:

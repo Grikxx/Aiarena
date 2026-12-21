@@ -48,7 +48,7 @@ export function App() {
         <Problem message={error} retry={() => location.reload()} />
       </main>
     )
-  if (account === undefined) return <Loading>Opening Parapet…</Loading>
+  if (account === undefined) return <Loading>Opening Aiarena…</Loading>
   if (!account) return <Welcome expired={expired} onLogin={setAccount} />
   return <Workspace user={account} logout={logout} />
 }

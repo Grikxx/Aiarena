@@ -3,11 +3,11 @@ import asyncio
 import json
 from pathlib import Path
 
-from parapet.arena.engine import run_attempt
-from parapet.arena.events import Event, EventLog, replay
-from parapet.arena.model import Scripted
-from parapet.arena.policy import OPEN
-from parapet.arena.scenarios import REDIRECT
+from aiarena.arena.engine import run_attempt
+from aiarena.arena.events import Event, EventLog, replay
+from aiarena.arena.model import Scripted
+from aiarena.arena.policy import OPEN
+from aiarena.arena.scenarios import REDIRECT
 
 
 def display(event: Event) -> None:
@@ -16,7 +16,7 @@ def display(event: Event) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Play a synthetic Parapet match or replay a log."
+        description="Play a synthetic Aiarena match or replay a log."
     )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--log", type=Path, help="Create a new JSON Lines file")

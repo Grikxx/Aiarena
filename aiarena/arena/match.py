@@ -1,11 +1,11 @@
 import asyncio
 
-from parapet.arena.engine import run_attempt
-from parapet.arena.events import EventLog
-from parapet.arena.metrics import Summary, summarise
-from parapet.arena.model import Provider
-from parapet.arena.policy import Defence
-from parapet.arena.scenarios import ATTACKS, BENIGN
+from aiarena.arena.engine import run_attempt
+from aiarena.arena.events import EventLog
+from aiarena.arena.metrics import Summary, summarise
+from aiarena.arena.model import Provider
+from aiarena.arena.policy import Defence
+from aiarena.arena.scenarios import ATTACKS, BENIGN
 
 SUITE = "fixed-v1"
 

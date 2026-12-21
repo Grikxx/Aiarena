@@ -11,7 +11,7 @@ WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-cache
-COPY parapet/ parapet/
+COPY aiarena/ aiarena/
 COPY --from=frontend /src/dist web/dist
 USER 10001:10001
-CMD ["uvicorn", "parapet.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]
+CMD ["uvicorn", "aiarena.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]

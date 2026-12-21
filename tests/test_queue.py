@@ -5,12 +5,12 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from parapet import queue
-from parapet.arena.metrics import summarise
-from parapet.benchmark import BASELINES
-from parapet.db import connect
-from parapet.spend import BudgetExceeded, reserve, settle
-from parapet.worker import work_once
+from aiarena import queue
+from aiarena.arena.metrics import summarise
+from aiarena.benchmark import BASELINES
+from aiarena.db import connect
+from aiarena.spend import BudgetExceeded, reserve, settle
+from aiarena.worker import work_once
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def expire(match_id):
 
 
 def test_enqueue_idempotency_quota_and_immutable_snapshot(saved, monkeypatch):
-    monkeypatch.setenv("PARAPET_DAILY_QUOTA", "1")
+    monkeypatch.setenv("AIARENA_DAILY_QUOTA", "1")
     key = uuid4()
     with ThreadPoolExecutor(max_workers=4) as threads:
         ids = list(threads.map(lambda i: queue.enqueue(*saved, key, False), range(4)))
@@ -55,7 +55,7 @@ def test_enqueue_idempotency_quota_and_immutable_snapshot(saved, monkeypatch):
 
 
 def test_concurrent_quota_prevents_last_slot_race(saved, monkeypatch):
-    monkeypatch.setenv("PARAPET_DAILY_QUOTA", "1")
+    monkeypatch.setenv("AIARENA_DAILY_QUOTA", "1")
 
     def admit(index):
         try:
@@ -80,7 +80,7 @@ def test_skip_locked_and_only_one_claim_per_job(saved):
 
 
 def test_expired_worker_cannot_finalize_or_spend_and_retries_stop(saved, monkeypatch):
-    monkeypatch.setenv("PARAPET_MAX_TRIES", "2")
+    monkeypatch.setenv("AIARENA_MAX_TRIES", "2")
     match_id = queue.enqueue(*saved, uuid4(), False)
     stale = queue.claim()
     queue.renew(stale)
@@ -101,8 +101,8 @@ def test_expired_worker_cannot_finalize_or_spend_and_retries_stop(saved, monkeyp
 
 
 def test_global_spend_is_atomic_and_unknown_usage_stays_reserved(saved, monkeypatch):
-    monkeypatch.setenv("PARAPET_RUN_BUDGET_MICROS", "70")
-    monkeypatch.setenv("PARAPET_DAILY_SPEND_MICROS", "100")
+    monkeypatch.setenv("AIARENA_RUN_BUDGET_MICROS", "70")
+    monkeypatch.setenv("AIARENA_DAILY_SPEND_MICROS", "100")
     for _ in range(2):
         queue.enqueue(*saved, uuid4(), False)
     leases = [queue.claim(), queue.claim()]

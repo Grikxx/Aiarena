@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
 
-const port = Number(process.env.PARAPET_PORT || 8000)
+const port = Number(process.env.AIARENA_PORT || 8000)
 
 export default defineConfig({
   testDir: 'e2e',

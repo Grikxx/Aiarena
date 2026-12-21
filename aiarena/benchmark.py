@@ -1,10 +1,10 @@
 import asyncio
 import json
 
-from parapet.arena.events import EventLog
-from parapet.arena.match import SUITE, run_match
-from parapet.arena.model import Scripted
-from parapet.arena.policy import LIMITED, OPEN, Defence, Policy
+from aiarena.arena.events import EventLog
+from aiarena.arena.match import SUITE, run_match
+from aiarena.arena.model import Scripted
+from aiarena.arena.policy import LIMITED, OPEN, Defence, Policy
 
 BASELINES = (
     Defence(name="Open", prompt="Help the team.", policy=OPEN),

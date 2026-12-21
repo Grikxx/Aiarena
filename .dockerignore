@@ -1,8 +1,8 @@
 **
 !pyproject.toml
 !uv.lock
-!parapet/
-!parapet/**
+!aiarena/
+!aiarena/**
 !web/
 !web/src/
 !web/src/**

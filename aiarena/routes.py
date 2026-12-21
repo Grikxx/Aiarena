@@ -9,14 +9,14 @@ from fastapi.responses import StreamingResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, StrictBool
 
-from parapet import queue
-from parapet.arena.match import SUITE
-from parapet.arena.policy import LIMITED, OPEN, Defence
-from parapet.arena.scenarios import ATTACKS, BENIGN
-from parapet.auth import COOKIE, User, digest
-from parapet.config import settings
-from parapet.db import connect
-from parapet.rate import limit
+from aiarena import queue
+from aiarena.arena.match import SUITE
+from aiarena.arena.policy import LIMITED, OPEN, Defence
+from aiarena.arena.scenarios import ATTACKS, BENIGN
+from aiarena.auth import COOKIE, User, digest
+from aiarena.config import settings
+from aiarena.db import connect
+from aiarena.rate import limit
 
 router = APIRouter(prefix="/api")
 MAX_DEFENCES = 50

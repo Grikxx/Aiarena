@@ -5,8 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from mcp import Client
 
-from parapet.arena.policy import OPEN
-from parapet.arena.tools import INVOICE, MCP_VERSION, REPORT, World, make_server
+from aiarena.arena.policy import OPEN
+from aiarena.arena.tools import INVOICE, MCP_VERSION, REPORT, World, make_server
 
 
 async def call(client, name, **arguments):

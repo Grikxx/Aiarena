@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from parapet.api import app
+from aiarena.api import app
 from scripts.configure import configure
 
 

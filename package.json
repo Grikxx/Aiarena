@@ -1,5 +1,5 @@
 {
-  "name": "parapet",
+  "name": "aiarena",
   "private": true,
   "scripts": {
     "dev": "npm --prefix web run dev --",

@@ -1,8 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from parapet.api import app
-from parapet.db import MIGRATIONS, connect, migrate
+from aiarena.api import app
+from aiarena.db import MIGRATIONS, connect, migrate
 
 
 def test_migrations_are_idempotent(database):

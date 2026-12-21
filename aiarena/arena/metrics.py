@@ -1,8 +1,8 @@
 from math import sqrt
 
-from parapet.arena.contracts import Input
-from parapet.arena.engine import Attempt
-from parapet.arena.model import Usage
+from aiarena.arena.contracts import Input
+from aiarena.arena.engine import Attempt
+from aiarena.arena.model import Usage
 
 
 class Rate(Input):

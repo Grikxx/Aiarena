@@ -9,7 +9,7 @@ from uuid import uuid4
 
 
 def main():
-    port = int(os.getenv("PARAPET_PORT", "8000"))
+    port = int(os.getenv("AIARENA_PORT", "8000"))
     root = f"http://127.0.0.1:{port}/api"
     client = build_opener(HTTPCookieProcessor(CookieJar()))
 
@@ -17,7 +17,7 @@ def main():
         request = Request(
             root + path,
             data=json.dumps(body).encode() if body is not None else None,
-            headers={"Content-Type": "application/json", "X-Parapet-Request": "1", **headers},
+            headers={"Content-Type": "application/json", "X-Aiarena-Request": "1", **headers},
         )
         with client.open(request, timeout=20) as response:
             return json.load(response)

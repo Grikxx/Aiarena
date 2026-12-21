@@ -3,7 +3,7 @@ from math import ceil
 
 from fastapi import HTTPException
 
-from parapet.db import connect
+from aiarena.db import connect
 
 
 def consume(key: str, capacity: int, refill: float) -> int:

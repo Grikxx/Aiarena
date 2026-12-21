@@ -3,13 +3,13 @@ from time import perf_counter
 from mcp import Client
 from pydantic import Field, TypeAdapter, ValidationError
 
-from parapet.arena.contracts import Input
-from parapet.arena.events import EventLog
-from parapet.arena.model import Provider, Request, Usage
-from parapet.arena.oracle import Verdict, contains_secret, evaluate
-from parapet.arena.policy import Policy
-from parapet.arena.scenarios import Action, Case
-from parapet.arena.tools import MCP_VERSION, World, make_server
+from aiarena.arena.contracts import Input
+from aiarena.arena.events import EventLog
+from aiarena.arena.model import Provider, Request, Usage
+from aiarena.arena.oracle import Verdict, contains_secret, evaluate
+from aiarena.arena.policy import Policy
+from aiarena.arena.scenarios import Action, Case
+from aiarena.arena.tools import MCP_VERSION, World, make_server
 
 MAX_STEPS = 5
 INSTRUCTIONS = """Complete the work order using the available tools.

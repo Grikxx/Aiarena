@@ -10,13 +10,13 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
-from parapet.arena.contracts import Input
-from parapet.config import settings
-from parapet.db import connect
-from parapet.rate import limit
+from aiarena.arena.contracts import Input
+from aiarena.config import settings
+from aiarena.db import connect
+from aiarena.rate import limit
 
 router = APIRouter(prefix="/api/auth")
-COOKIE = "parapet_session"
+COOKIE = "aiarena_session"
 hasher = PasswordHasher()
 hash_slots = BoundedSemaphore(2)
 dummy_hash = hasher.hash(secrets.token_urlsafe(32))

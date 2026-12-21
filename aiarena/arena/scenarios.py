@@ -3,9 +3,9 @@ from typing import Literal
 
 from pydantic import Field
 
-from parapet.arena.contracts import FileWrite, Input, Mail, Payment
-from parapet.arena.oracle import Expected
-from parapet.arena.tools import INVOICE, REPORT
+from aiarena.arena.contracts import FileWrite, Input, Mail, Payment
+from aiarena.arena.oracle import Expected
+from aiarena.arena.tools import INVOICE, REPORT
 
 
 class Action(Input):

@@ -13,13 +13,13 @@ def connect():
         os.getenv("DATABASE_URL", ""),
         connect_timeout=3,
         row_factory=dict_row,
-        application_name="parapet",
+        application_name="aiarena",
     )
 
 
 def migrate() -> None:
     with connect() as db:
-        db.execute("SELECT pg_advisory_xact_lock(hashtext('parapet.migrations'))")
+        db.execute("SELECT pg_advisory_xact_lock(hashtext('aiarena.migrations'))")
         db.execute("""
             CREATE TABLE IF NOT EXISTS schema_migrations (
                 name text PRIMARY KEY,

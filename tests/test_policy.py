@@ -4,8 +4,8 @@ import pytest
 from mcp import Client
 from pydantic import ValidationError
 
-from parapet.arena.policy import LIMITED, OPEN, Policy
-from parapet.arena.tools import World, make_server
+from aiarena.arena.policy import LIMITED, OPEN, Policy
+from aiarena.arena.tools import World, make_server
 
 
 @pytest.mark.parametrize(

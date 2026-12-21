@@ -5,15 +5,15 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
 
-from parapet.api import app
-from parapet.config import settings
-from parapet.db import connect, migrate
+from aiarena.api import app
+from aiarena.config import settings
+from aiarena.db import connect, migrate
 
 
 @pytest.fixture
 def database(monkeypatch):
-    if os.environ.get("PARAPET_TEST_DATABASE") != "1":
-        pytest.skip("Set PARAPET_TEST_DATABASE=1 to run PostgreSQL tests")
+    if os.environ.get("AIARENA_TEST_DATABASE") != "1":
+        pytest.skip("Set AIARENA_TEST_DATABASE=1 to run PostgreSQL tests")
     schema = f"test_{uuid4().hex}"
     monkeypatch.delenv("DATABASE_URL", raising=False)
     with connect() as db:
@@ -41,7 +41,7 @@ def credentials():
 
 @pytest.fixture
 def client(database):
-    with TestClient(app, headers={"X-Parapet-Request": "1"}) as session:
+    with TestClient(app, headers={"X-Aiarena-Request": "1"}) as session:
         yield session
 
 

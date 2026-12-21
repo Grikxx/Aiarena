@@ -9,7 +9,7 @@ export function Brand() {
         <path d="M1 2h6v6h6V2h6v6h6V2h6v16q0 9-15 16Q1 27 1 18Z" fill="currentColor" />
         <path d="M8 14h16v5l-8 6-8-6Z" fill="#103630" />
       </svg>
-      Parapet
+      Aiarena
     </span>
   )
 }

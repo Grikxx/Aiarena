@@ -29,7 +29,7 @@ export function Workspace({ user, logout }: { user: Account; logout: () => void 
     <>
       <header className="app-nav">
         <div className="nav-inner">
-          <a href="#arena" aria-label="Parapet home">
+          <a href="#arena" aria-label="Aiarena home">
             <Brand />
           </a>
           <nav aria-label="Main">

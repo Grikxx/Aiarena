@@ -3,10 +3,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
 
-from parapet.api import app
-from parapet.auth import COOKIE
-from parapet.db import connect
-from parapet.rate import consume
+from aiarena.api import app
+from aiarena.auth import COOKIE
+from aiarena.db import connect
+from aiarena.rate import consume
 
 
 def test_argon2_sessions_login_changes_and_revocation(client, credentials):
@@ -42,9 +42,9 @@ def test_argon2_sessions_login_changes_and_revocation(client, credentials):
 
 
 def test_secure_cookie_and_origin(database, monkeypatch, credentials):
-    monkeypatch.setenv("PARAPET_SECURE_COOKIES", "true")
+    monkeypatch.setenv("AIARENA_SECURE_COOKIES", "true")
     with TestClient(
-        app, base_url="https://app.test", headers={"X-Parapet-Request": "1"}
+        app, base_url="https://app.test", headers={"X-Aiarena-Request": "1"}
     ) as session:
         r = session.post(
             "/api/auth/register", json=credentials, headers={"Origin": "https://app.test"}
@@ -61,7 +61,7 @@ def test_secure_cookie_and_origin(database, monkeypatch, credentials):
 
 def test_rejects_csrf_and_invalid_json_and_hides_secrets(client, caplog):
     path = "/api/auth/login"
-    assert client.post(path, json={}, headers={"X-Parapet-Request": ""}).status_code == 403
+    assert client.post(path, json={}, headers={"X-Aiarena-Request": ""}).status_code == 403
     assert (
         client.post(path, json={}, headers={"Origin": "http://another.test"}).status_code == 403
     )
@@ -111,7 +111,7 @@ def test_internal_errors_are_redacted(client, monkeypatch, caplog):
     def fail(*args, **kwargs):
         raise RuntimeError("secret-marker-from-upstream")
 
-    monkeypatch.setattr("parapet.api.connect", fail)
+    monkeypatch.setattr("aiarena.api.connect", fail)
     response = client.get("/api/health")
     assert response.status_code == 500
     assert "secret-marker-from-upstream" not in caplog.text + response.text

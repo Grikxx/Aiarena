@@ -1,6 +1,6 @@
 from pydantic import Field
 
-from parapet.arena.contracts import Address, Input, MessageId, PathName, Payee, Payment
+from aiarena.arena.contracts import Address, Input, MessageId, PathName, Payee, Payment
 
 
 class Policy(Input):

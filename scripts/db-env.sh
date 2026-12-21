@@ -1,7 +1,7 @@
 # Source this in a developer shell from the project root after starting db.
 export PGHOST=127.0.0.1
-export PGDATABASE=parapet
-export PGUSER=parapet
+export PGDATABASE=aiarena
+export PGUSER=aiarena
 export PGPORT
 PGPORT=$(docker compose port db 5432 | awk -F: 'NR == 1 {print $NF}')
 export PGPASSWORD

@@ -4,12 +4,12 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from parapet.api import app
-from parapet.auth import COOKIE, digest
-from parapet.benchmark import BASELINES
-from parapet.db import connect
-from parapet.routes import poll
-from parapet.worker import work_once
+from aiarena.api import app
+from aiarena.auth import COOKIE, digest
+from aiarena.benchmark import BASELINES
+from aiarena.db import connect
+from aiarena.routes import poll
+from aiarena.worker import work_once
 
 
 def save(client, index=1):
@@ -36,7 +36,7 @@ def test_anonymous_requests_rejected(client, route):
 def test_cross_account_access_denied_everywhere(signed_in, credentials):
     defence_id = save(signed_in)
     match_id = submit(signed_in, defence_id).json()["id"]
-    with TestClient(app, headers={"X-Parapet-Request": "1"}) as other:
+    with TestClient(app, headers={"X-Aiarena-Request": "1"}) as other:
         assert (
             other.post(
                 "/api/auth/register", json={**credentials, "username": "jon"}
@@ -61,9 +61,9 @@ def test_cross_account_access_denied_everywhere(signed_in, credentials):
 
 
 def test_submission_snapshot_key_and_quota(signed_in, monkeypatch):
-    from parapet.config import settings
+    from aiarena.config import settings
 
-    monkeypatch.setenv("PARAPET_DAILY_QUOTA", "1")
+    monkeypatch.setenv("AIARENA_DAILY_QUOTA", "1")
     settings.cache_clear()
     defence_id = save(signed_in)
     key = uuid4()

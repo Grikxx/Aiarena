@@ -12,7 +12,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch('/api' + path, {
     ...options,
-    headers: { 'Content-Type': 'application/json', 'X-Parapet-Request': '1', ...options.headers },
+    headers: { 'Content-Type': 'application/json', 'X-Aiarena-Request': '1', ...options.headers },
   })
   if (response.status === 204) return undefined as T
   const body = await response.json().catch(() => null)
@@ -41,7 +41,7 @@ export function send<T>(path: string, value: unknown, method = 'POST', key?: str
 export function errorText(error: unknown) {
   return error instanceof ApiError
     ? error.message
-    : 'Could not reach Parapet. Check your connection and retry.'
+    : 'Could not reach Aiarena. Check your connection and retry.'
 }
 
 export function useResource<T>(path: string) {

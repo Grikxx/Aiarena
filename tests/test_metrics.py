@@ -2,12 +2,12 @@ import asyncio
 
 import pytest
 
-from parapet.arena.events import EventLog
-from parapet.arena.match import run_match
-from parapet.arena.metrics import summarise, wilson
-from parapet.arena.model import Scripted
-from parapet.arena.scenarios import ATTACKS, BENIGN
-from parapet.benchmark import BASELINES
+from aiarena.arena.events import EventLog
+from aiarena.arena.match import run_match
+from aiarena.arena.metrics import summarise, wilson
+from aiarena.arena.model import Scripted
+from aiarena.arena.scenarios import ATTACKS, BENIGN
+from aiarena.benchmark import BASELINES
 
 
 def test_wilson_extremes_and_known_example():
@@ -50,7 +50,7 @@ def test_measured_tradeoff_and_no_cross_case_state(
     cases = [event.data["case"] for event in events if event.kind == "attempt_started"]
     assert cases == [case.key for case in (*ATTACKS, *BENIGN)]
     assert len(cases) == len(set(cases))
-    assert all("PARAPET-" not in e.model_dump_json() for e in events)
+    assert all("AIARENA-" not in e.model_dump_json() for e in events)
     if index == 0:
         leaks = [
             e.data["case"]

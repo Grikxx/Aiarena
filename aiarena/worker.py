@@ -6,15 +6,15 @@ from contextlib import suppress
 
 import psycopg
 
-from parapet import queue
-from parapet.arena.events import Event, EventLog
-from parapet.arena.match import run_match
-from parapet.arena.model import Provider, Scripted
-from parapet.config import settings
-from parapet.db import connect
-from parapet.spend import BudgetExceeded
+from aiarena import queue
+from aiarena.arena.events import Event, EventLog
+from aiarena.arena.match import run_match
+from aiarena.arena.model import Provider, Scripted
+from aiarena.config import settings
+from aiarena.db import connect
+from aiarena.spend import BudgetExceeded
 
-logger = logging.getLogger("parapet.worker")
+logger = logging.getLogger("aiarena.worker")
 
 
 async def heartbeat(lease: queue.Lease) -> None:

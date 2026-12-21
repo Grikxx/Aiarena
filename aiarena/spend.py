@@ -1,8 +1,8 @@
 from uuid import UUID
 
-from parapet.config import settings
-from parapet.db import connect
-from parapet.queue import Lease, check_lease
+from aiarena.config import settings
+from aiarena.db import connect
+from aiarena.queue import Lease, check_lease
 
 
 class BudgetExceeded(Exception):

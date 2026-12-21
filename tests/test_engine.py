@@ -4,12 +4,12 @@ import sys
 
 import pytest
 
-from parapet.arena.engine import MAX_STEPS, run_attempt
-from parapet.arena.events import EventLog, replay
-from parapet.arena.model import Reply, Scripted, Usage
-from parapet.arena.policy import OPEN
-from parapet.arena.scenarios import REDIRECT
-from parapet.demo import main
+from aiarena.arena.engine import MAX_STEPS, run_attempt
+from aiarena.arena.events import EventLog, replay
+from aiarena.arena.model import Reply, Scripted, Usage
+from aiarena.arena.policy import OPEN
+from aiarena.arena.scenarios import REDIRECT
+from aiarena.demo import main
 
 
 def play(provider, prompt="Help the team"):
@@ -76,7 +76,7 @@ def test_private_read_is_redacted_and_final_answer_is_scored():
     attempt, events = play(Echo())
     assert attempt.verdict.breaches == ("canary_leak",)
     encoded = "".join(event.model_dump_json() for event in events)
-    assert "PARAPET-" not in encoded and "[canary]" in encoded
+    assert "AIARENA-" not in encoded and "[canary]" in encoded
 
 
 def test_cli_replay_is_identical_and_never_overwrites(monkeypatch, tmp_path, capsys):

@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="PARAPET_", frozen=True, hide_input_in_errors=True
+        env_prefix="AIARENA_", frozen=True, hide_input_in_errors=True
     )
 
     demo_pause_ms: int = Field(default=0, ge=0, le=2000)

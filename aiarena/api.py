@@ -10,17 +10,17 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from parapet import auth, routes
-from parapet.arena.engine import run_attempt
-from parapet.arena.events import Event, EventLog
-from parapet.arena.model import Scripted
-from parapet.arena.policy import OPEN
-from parapet.arena.scenarios import REDIRECT
-from parapet.db import MIGRATIONS, connect
-from parapet.web_security import invalid_input, protect
+from aiarena import auth, routes
+from aiarena.arena.engine import run_attempt
+from aiarena.arena.events import Event, EventLog
+from aiarena.arena.model import Scripted
+from aiarena.arena.policy import OPEN
+from aiarena.arena.scenarios import REDIRECT
+from aiarena.db import MIGRATIONS, connect
+from aiarena.web_security import invalid_input, protect
 
 WEB = Path(__file__).resolve().parents[1] / "web" / "dist"
-app = FastAPI(title="Parapet", docs_url=None, redoc_url=None)
+app = FastAPI(title="Aiarena", docs_url=None, redoc_url=None)
 app.middleware("http")(protect)
 app.add_exception_handler(RequestValidationError, invalid_input)
 app.include_router(auth.router)

@@ -3,12 +3,12 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from parapet.arena.events import Event
-from parapet.arena.match import SUITE
-from parapet.arena.metrics import Summary
-from parapet.arena.policy import Defence
-from parapet.config import settings
-from parapet.db import connect
+from aiarena.arena.events import Event
+from aiarena.arena.match import SUITE
+from aiarena.arena.metrics import Summary
+from aiarena.arena.policy import Defence
+from aiarena.config import settings
+from aiarena.db import connect
 
 
 class MissingDefence(Exception):

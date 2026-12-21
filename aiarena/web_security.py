@@ -6,10 +6,10 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from parapet.config import settings
+from aiarena.config import settings
 
 MAX_BODY = 32_768
-logger = logging.getLogger("parapet")
+logger = logging.getLogger("aiarena")
 
 
 def error(status: int, message: str) -> JSONResponse:
@@ -29,7 +29,7 @@ def unique_keys(pairs: list[tuple]) -> dict:
 
 async def validate_write(request: Request) -> JSONResponse | None:
     headers = request.headers
-    if headers.get("x-parapet-request") != "1":
+    if headers.get("x-aiarena-request") != "1":
         return error(403, "Missing request header")
     if headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
         return error(403, "Cross-origin request refused")
