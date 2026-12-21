@@ -33,6 +33,7 @@ def database(monkeypatch):
 def reset_settings(monkeypatch):
     # Developer credentials and model selections never apply to the test suite.
     for name in (
+        "VAULT_PRIVATE_KEY",
         "OPENAI_API_KEY",
         "OPENAI_MODEL",
         "LOCAL_MODEL",

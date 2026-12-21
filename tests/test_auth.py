@@ -12,7 +12,8 @@ from aiarena.rate import consume
 def test_argon2_sessions_login_changes_and_revocation(client, credentials):
     response = client.post("/api/auth/register", json=credentials)
     assert response.status_code == 201, response.text
-    assert set(response.json()) == {"id", "username"}
+    assert set(response.json()) == {"id", "username", "is_admin"}
+    assert response.json()["is_admin"] is False
     assert response.json()["username"] == "mina"
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "path=/api" in cookie

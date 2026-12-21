@@ -12,9 +12,16 @@ def test_configure_keeps_existing_credentials(tmp_path, capsys):
     initial = path.read_text()
     assert initial.startswith("POSTGRES_PASSWORD=")
     assert path.stat().st_mode & 0o777 == 0o600
+    vault = tmp_path / ".env.vault"
+    secret = vault.read_text()
+    assert vault.stat().st_mode & 0o777 == 0o600
+    assert len(bytes.fromhex(secret.split("=")[1])) == 32
     configure(path)
     assert path.read_text() == initial
-    assert initial.split("=")[1].strip() not in capsys.readouterr().out
+    assert vault.read_text() == secret
+    output = capsys.readouterr().out
+    for entry in (initial, secret):
+        assert entry.split("=")[1].strip() not in output
 
 
 def test_unavailable_database_is_sanitised(monkeypatch):

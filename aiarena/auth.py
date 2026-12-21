@@ -30,6 +30,7 @@ class Credentials(Input):
 class Account(BaseModel):
     id: UUID
     username: str
+    is_admin: bool = False
 
 
 def digest(token: str) -> bytes:
@@ -42,7 +43,7 @@ def require_account(request: Request) -> Account:
         raise HTTPException(401, "Sign in to continue")
     with connect() as db:
         row = db.execute(
-            """SELECT a.id, a.username FROM sessions s
+            """SELECT a.id, a.username, a.is_admin FROM sessions s
                JOIN accounts a ON a.id = s.account_id
                WHERE s.token_digest = %s AND s.expires_at > now()""",
             (digest(token),),
@@ -54,6 +55,21 @@ def require_account(request: Request) -> Account:
 
 
 User = Annotated[Account, Depends(require_account)]
+
+
+def require_admin(user: User, request: Request) -> Account:
+    if not user.is_admin:
+        raise HTTPException(403, "Administrator access required")
+    if not settings().secure_cookies and request.url.hostname not in (
+        "localhost",
+        "127.0.0.1",
+        "::1",
+    ):
+        raise HTTPException(403, "Use a local address or HTTPS with secure cookies")
+    return user
+
+
+Admin = Annotated[Account, Depends(require_admin)]
 
 
 def issue_session(db, account: Account, response: Response) -> Account:
@@ -105,7 +121,7 @@ def login(data: Credentials, request: Request, response: Response) -> Account:
     auth_limits(request, username)
     with connect() as db:
         row = db.execute(
-            "SELECT id, username, password_hash FROM accounts WHERE username = %s",
+            "SELECT id, username, password_hash, is_admin FROM accounts WHERE username = %s",
             (username,),
         ).fetchone()
     encoded = row["password_hash"] if row else dummy_hash
@@ -124,7 +140,7 @@ def login(data: Credentials, request: Request, response: Response) -> Account:
                 "UPDATE accounts SET password_hash = %s WHERE id = %s AND password_hash = %s",
                 (replacement, row["id"], encoded),
             )
-        account = Account(id=row["id"], username=row["username"])
+        account = Account(id=row["id"], username=row["username"], is_admin=row["is_admin"])
         return issue_session(db, account, response)
 
 

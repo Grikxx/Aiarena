@@ -63,6 +63,9 @@ services:
 
   worker:
     <<: *app
+    env_file:
+      - path: .env.vault
+        required: false
     depends_on:
       migrate:
         condition: service_completed_successfully

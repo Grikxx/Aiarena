@@ -6,7 +6,7 @@ from contextlib import suppress
 
 import psycopg
 
-from aiarena import queue
+from aiarena import queue, vault
 from aiarena.arena.events import Event, EventLog
 from aiarena.arena.match import run_match
 from aiarena.arena.model import Provider
@@ -95,6 +95,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true", help="Try to claim one job, then exit")
     args = parser.parse_args()
+    try:
+        vault.publish()
+    except vault.VaultUnavailable:
+        logger.warning("Cannot open saved provider credentials. Check the worker key file.")
     if args.once:
         work_once()
         return
