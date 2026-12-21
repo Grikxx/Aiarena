@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, errorText } from './api'
 import { Scoreboard } from './Results'
-import type { Match, TraceEvent } from './types'
+import { providerNames, type Match, type TraceEvent } from './types'
 import { Loading, Problem, cost, dateLabel } from './ui'
 import { Trace } from './Trace'
 import './match.css'
@@ -79,14 +79,15 @@ export function MatchView({ id }: { id: string }) {
           </div>
           <h1>{match.name}</h1>
           <p className="match-meta">
-            {dateLabel(match.created_at)} · {match.suite} · {match.provider}
+            {dateLabel(match.created_at)} · {match.suite} ·{' '}
+            {match.inference ? providerNames[match.inference.provider] : match.provider}
             {match.inference ? ' · ' + match.inference.model : ' (estimated tokens)'} ·{' '}
             {match.listed ? 'Listed' : 'Private'}
           </p>
           {match.inference && !live && (
             <p className="match-meta">
               {match.model_calls} of {match.inference.call_limit} model calls used
-              {match.provider === 'openai' && (
+              {match.provider !== 'local' && (
                 <>
                   {' · '}
                   {cost(match.charged_micros)} of {cost(match.budget_micros)} used or reserved at
@@ -111,7 +112,7 @@ export function MatchView({ id }: { id: string }) {
         <details className="panel snapshot">
           <summary>Model settings for this run</summary>
           <pre>{JSON.stringify(match.inference, null, 2)}</pre>
-          {match.provider === 'openai' && (
+          {match.provider !== 'local' && (
             <p>
               Rates are in microdollars per thousand tokens. The budget includes all worker tries. A
               call with unknown usage keeps its full reservation. Check the provider for the final

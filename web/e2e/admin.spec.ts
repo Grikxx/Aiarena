@@ -1,0 +1,184 @@
+import { expect, test, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { providerNames, type Service, type Settings } from '../src/types'
+
+async function setup(page: Page) {
+  const services = Object.fromEntries(
+    Object.keys(providerNames).map((provider) => [
+      provider,
+      {
+        provider,
+        revision: 0,
+        enabled: false,
+        share: false,
+        key_saved: false,
+        environment: false,
+        defender: null,
+        judge: null,
+      },
+    ]),
+  ) as Settings['services']
+  const data: Settings = {
+    services,
+    revision: 0,
+    spent_today_micros: 0,
+    vault_ready: true,
+    limits: { run_budget_micros: 0, daily_spend_micros: 0, model_call_limit: 60 },
+  }
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({
+      json: { username: 'operator_example', id: randomUUID(), is_admin: true },
+    }),
+  )
+  await page.route('**/api/admin', (route) => route.fulfill({ json: data }))
+  await page.goto('/#admin')
+  await expect(page.getByRole('link', { name: 'Admin' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Model settings' })).toBeVisible()
+  return data
+}
+
+test('the admin link starts at sign-in and ordinary accounts cannot open the page', async ({
+  page,
+}) => {
+  await page.goto('/#admin')
+  const form = page.locator('form')
+  await expect(form.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await page.locator('.segment').getByText('Create account').click()
+  await page.getByLabel('Username').fill('player_' + randomUUID().slice(0, 8))
+  await page.locator('#password').fill(randomUUID())
+  await form.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('alert')).toContainText('Administrator access required')
+  await expect(page.getByRole('link', { name: 'Admin' })).toHaveCount(0)
+  expect((await page.request.get('/api/admin')).status()).toEqual(403)
+})
+
+test('admin shows both free options and converts fractional budgets to microdollars', async ({
+  page,
+}) => {
+  const data = await setup(page)
+  const form = page.locator('.spending')
+  await expect(form).toContainText('Cloud calls are off')
+  await expect(page.locator('.providers')).toContainText('ollama list')
+  await expect(page.getByLabel('Defender model ID')).toHaveAttribute('placeholder', 'qwen2.5:0.5b')
+  await expect(page.getByRole('checkbox', { name: 'Judge' })).not.toBeChecked()
+  await expect(page.locator('input[type=password]')).toHaveCount(0)
+  let writes = 0
+  await page.route('**/api/admin/limits', async (route) => {
+    writes++
+    const request = route.request()
+    expect(request.method()).toBe('PUT')
+    expect(request.headers()['x-aiarena-request']).toBe('1')
+    const { limits, revision } = request.postDataJSON()
+    expect(revision).toBe(0)
+    expect(limits).toEqual({
+      run_budget_micros: 1001,
+      daily_spend_micros: 1250000,
+      model_call_limit: 15,
+    })
+    data.limits = limits
+    data.revision++
+    await route.fulfill({ status: 204 })
+  })
+  const budget = form.getByRole('textbox', { name: 'Per match · USD' })
+  await budget.fill('0.0000001')
+  await form.getByRole('button', { name: 'Save limits' }).click()
+  await expect(form.getByRole('alert')).toContainText('six decimal places')
+  expect(writes).toBe(0)
+  await budget.fill('.001001')
+  await form.getByLabel('Per day').fill('1.25')
+  await form.getByLabel('Model calls per match').fill('15')
+  await form.getByRole('button', { name: 'Save limits' }).click()
+  await expect(form.getByRole('status')).toHaveText('Limits saved')
+  await expect(form.locator('.daily-meter')).toContainText('$1.25')
+  expect(writes).toBe(1)
+})
+
+test('a provider keeps credentials out of the page and saves each model independently', async ({
+  page,
+}) => {
+  const data = await setup(page)
+  const form = page.locator('.providers')
+  const picker = page.getByRole('group', { name: 'Choose provider' })
+  for (const name of Object.values(providerNames)) {
+    await picker.getByRole('button', { name: new RegExp(name) }).click()
+    await expect(form.getByRole('switch', { name: 'Enable ' + name })).not.toBeChecked()
+  }
+  await picker.getByRole('button', { name: /Gemini/ }).click()
+  const key = page.getByLabel('Gemini API key')
+  const marker = randomUUID()
+  const requests: string[] = []
+  await page.route('**/api/admin/providers/gemini', async (route) => {
+    const request = route.request()
+    const { options, revision, api_key } = request.postDataJSON()
+    const previous = data.services.gemini
+    expect(revision).toBe(previous.revision)
+    requests.push(request.method())
+    if (request.method() === 'DELETE') {
+      data.services.gemini = {
+        ...previous,
+        revision: revision + 1,
+        enabled: false,
+        key_saved: false,
+        defender: null,
+        judge: null,
+      }
+    } else {
+      expect(Boolean(api_key)).toBe(revision === 0)
+      expect(options.defender).toEqual({
+        model: 'test-model',
+        input_micros_per_1k: 125,
+        output_micros_per_1k: 750,
+      })
+      expect(options.judge).toEqual({
+        model: 'second-model',
+        input_micros_per_1k: 1,
+        output_micros_per_1k: 1000,
+      })
+      expect(options.share).toBe(revision !== 0)
+      data.services.gemini = {
+        ...previous,
+        ...options,
+        key_saved: true,
+        revision: revision + 1,
+      } as Service
+    }
+    await route.fulfill({ status: 204 })
+  })
+  await form.getByRole('switch', { name: 'Enable Gemini' }).check()
+  await expect(key).toHaveAttribute('type', 'password')
+  await key.fill(marker)
+  await form.getByLabel('Defender model ID').fill('test-model')
+  await form.getByRole('checkbox', { name: 'Judge' }).check()
+  await form.getByLabel('Judge model ID').fill('second-model')
+  const roles = form.locator('.role-fields')
+  await roles.nth(0).getByLabel('Input / 1M').fill('.125')
+  await roles.nth(0).getByLabel('Output / 1M').fill('0.75')
+  await roles.nth(1).getByLabel('Input / 1M').fill('0.001')
+  await roles.nth(1).getByLabel('Output / 1M').fill('1')
+  for (const width of [1366, 951, 950, 791, 790, 375, 320]) {
+    await page.setViewportSize({ width, height: 810 })
+    const overflow = await page
+      .locator('html,nav,.admin section,.admin fieldset')
+      .evaluateAll((rows) =>
+        rows.filter((row) => row.scrollWidth > row.clientWidth).map((row) => row.tagName),
+      )
+    expect(overflow).toEqual([])
+  }
+  await form.getByRole('button', { name: 'Save provider' }).click()
+  await expect(form.getByText('Key saved')).toBeVisible()
+  await expect(key).toHaveValue('')
+  await expect(form.locator('.model-note')).toContainText('$0.002432')
+  await expect(picker).toContainText('Admin only')
+  await expect(page.locator('body')).not.toContainText(marker)
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    marker,
+  )
+  await form.getByRole('switch', { name: /Share with all/ }).check()
+  await form.getByRole('button', { name: 'Save provider' }).click()
+  await expect(picker).toContainText('Shared')
+  page.once('dialog', (dialog) => dialog.accept())
+  await form.getByRole('button', { name: 'Remove settings' }).click()
+  await expect(form.getByText('Key saved')).toHaveCount(0)
+  await expect(form.getByRole('switch', { name: 'Enable Gemini' })).not.toBeChecked()
+  expect(requests).toEqual(['PUT', 'PUT', 'DELETE'])
+})

@@ -12,6 +12,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch('/api' + path, {
     ...options,
+    redirect: 'error',
     headers: { 'Content-Type': 'application/json', 'X-Aiarena-Request': '1', ...options.headers },
   })
   if (response.status === 204) return undefined as T

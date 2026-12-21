@@ -1,0 +1,41 @@
+.admin fieldset { margin: 0; padding: 0; min-width: 0; border: 0 }
+.admin fieldset[hidden] { display: none }
+.admin .tag { padding: 7px 12px }
+.admin .providers h3 { font-size: 19px }
+.provider-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 20px 0 26px }
+.provider-picker button { display: grid; justify-content: start; gap: 4px; padding: 12px 15px; text-align: left; border: 1px solid var(--line); border-radius: 9px; font-weight: 600 }
+.provider-picker button:hover { background: #f6f9f7 }
+.provider-picker button[aria-pressed=true] { background: #f0f9f3; box-shadow: inset 0 0 0 1px var(--green); border-color: var(--green); color: var(--green) }
+.provider-picker small { display: flex; align-items: center; gap: 7px; font-weight: 440 }
+.provider-picker .signal { color: #bbc7c1; width: 6px; height: 6px }
+.provider-picker .enabled { color: #158461 }
+.admin .switch-row { margin: 0 }
+.admin .source-note { font-size: 13px; margin-top: 12px; color: #72501e }
+.admin .role-fields { margin: 18px 0; padding-top: 18px; border-top: 1px solid #e2e8e4 }
+.admin .role-toggle { font-size: 14px; display: flex; gap: 9px; align-items: center; cursor: pointer; width: fit-content }
+.admin .role-toggle input { width: 16px; height: 16px; accent-color: var(--green); margin: 0 }
+.admin .role-fields p { margin: 5px 0 0 25px }
+.admin .model-fields { display: flex; align-items: end; flex-wrap: wrap; column-gap: 12px }
+.admin .model-fields > label { flex: 1 1 200px; min-width: 0 }
+.admin .model-fields .field { margin-top: 12px }
+.admin .rate-fields { flex: 1 1 225px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+.money-field { display: block; position: relative }
+.money-field > span { position: absolute; left: 13px; bottom: 11px; font-size: 14px; color: var(--muted); font-weight: 450 }
+.money-field input[type=text] { padding-left: 29px; font-variant-numeric: tabular-nums }
+.admin .role-fields + .switch-row { padding-top: 18px; border-top: 1px solid #e2e8e4 }
+.admin .service-actions { margin-top: 20px }
+.admin .service-actions .primary { margin-left: auto }
+.admin .remove { color: var(--red) }
+.save-note { color: var(--green); font-weight: 580; font-size: 13px; margin-top: 15px; text-align: right }
+.daily-meter { margin: 20px 0; padding: 15px 17px; background: #f2f6f3; border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums }
+.daily-meter strong { font-weight: 600 }
+.daily-meter progress { margin: 10px 0 }
+.daily-meter p { font-size: 12px }
+@media (max-width: 560px) {
+  .provider-picker { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .provider-picker button { padding: 10px 11px }
+  .admin .service-actions { gap: 18px }
+  .admin .service-actions .primary { width: 100%; order: -1 }
+  .admin .service-actions .remove { margin-inline: auto }
+  .app-nav nav.admin-nav a svg { display: none }
+}

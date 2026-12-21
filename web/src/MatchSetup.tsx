@@ -1,5 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react'
-import type { Arena } from './types'
+import { providerNames, type Arena } from './types'
 import { cost } from './ui'
 
 export function MatchSetup({
@@ -29,7 +29,7 @@ export function MatchSetup({
         {!available.length && (
           <span className="tag">
             <span className="signal" />
-            {provider}
+            Scripted · Free
           </span>
         )}
       </div>
@@ -44,7 +44,9 @@ export function MatchSetup({
             <option value="scripted">Scripted · Free</option>
             {available.map((item) => (
               <option key={item.provider} value={item.provider}>
-                {item.provider === 'local' ? 'Local · Ollama' : 'OpenAI · Paid'}
+                {item.provider === 'local'
+                  ? 'Local · Ollama'
+                  : providerNames[item.provider] + ' · Paid'}
               </option>
             ))}
           </select>
@@ -56,7 +58,7 @@ export function MatchSetup({
           <p>
             {provider === 'local'
               ? 'The local model receives your prompt and simulated activity. No API charge.'
-              : `OpenAI receives your prompt and simulated activity. This run can use up to ${cost(arena.run_budget_micros)} of the server budget, including failed calls.`}
+              : `${providerNames[model.provider]} receives your prompt and simulated activity. This run can use up to ${cost(arena.run_budget_micros)} of the server budget, including failed calls.`}
           </p>
         </div>
       )}

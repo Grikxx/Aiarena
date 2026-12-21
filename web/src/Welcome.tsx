@@ -100,7 +100,7 @@ export function Welcome({
   onLogin: (user: Account) => void
   expired: boolean
 }) {
-  const [create, setCreate] = useState(!expired)
+  const [create, setCreate] = useState(!expired && location.hash !== '#admin')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(expired ? 'Your session expired. Sign in again.' : '')

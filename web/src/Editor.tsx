@@ -410,7 +410,7 @@ function DefenceForm({
               <Play size={16} fill="currentColor" />
               {busy === 'run'
                 ? 'Starting match…'
-                : provider === 'openai'
+                : provider !== 'scripted' && provider !== 'local'
                   ? 'Save and run paid match'
                   : 'Save and run match'}
             </button>

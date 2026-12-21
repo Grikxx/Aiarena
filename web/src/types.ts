@@ -1,4 +1,4 @@
-export type Account = { id: string; username: string }
+export type Account = { id: string; username: string; is_admin: boolean }
 export type Policy = {
   read_files: string[]
   read_messages: string[]
@@ -16,12 +16,46 @@ export type Defence = {
   judge: boolean
 }
 export type Saved = { id: string; config: Defence; updated_at: string }
-export type Inference = {
-  provider: 'local' | 'openai'
+export const providerNames = {
+  local: 'Ollama',
+  openai: 'OpenAI',
+  gemini: 'Gemini',
+  anthropic: 'Anthropic',
+  groq: 'Groq',
+  openrouter: 'OpenRouter',
+} as const
+export type ModelProvider = keyof typeof providerNames
+export type ModelTerms = {
   model: string
-  call_limit: number
   input_micros_per_1k: number
   output_micros_per_1k: number
+}
+export type Inference = ModelTerms & {
+  provider: ModelProvider
+  call_limit: number
+  revision: number
+}
+export type Service = {
+  provider: ModelProvider
+  revision: number
+  enabled: boolean
+  share: boolean
+  key_saved: boolean
+  environment: boolean
+  defender: ModelTerms | null
+  judge: ModelTerms | null
+}
+export type Limits = {
+  run_budget_micros: number
+  daily_spend_micros: number
+  model_call_limit: number
+}
+export type Settings = {
+  services: Record<ModelProvider, Service>
+  revision: number
+  limits: Limits
+  spent_today_micros: number
+  vault_ready: boolean
 }
 export type Arena = {
   provider: string

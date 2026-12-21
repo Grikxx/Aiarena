@@ -1,10 +1,11 @@
-import { History, LogOut, Shield, Trophy } from 'lucide-react'
+import { History, LogOut, Settings, Shield, Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Admin } from './Admin'
 import { Editor } from './Editor'
 import { MatchView } from './MatchView'
 import { HistoryView, Leaderboard } from './Results'
 import type { Account } from './types'
-import { Brand } from './ui'
+import { Brand, Problem } from './ui'
 import './workspace.css'
 
 const links = [
@@ -32,13 +33,18 @@ export function Workspace({ user, logout }: { user: Account; logout: () => void 
           <a href="#arena" aria-label="Aiarena home">
             <Brand />
           </a>
-          <nav aria-label="Main">
+          <nav aria-label="Main" className={user.is_admin ? 'admin-nav' : undefined}>
             {links.map(([key, label, Icon]) => (
               <a key={key} href={'#' + key} aria-current={key === active ? 'page' : undefined}>
                 <Icon />
                 {label}
               </a>
             ))}
+            {user.is_admin && (
+              <a href="#admin" aria-current={view === 'admin' ? 'page' : undefined}>
+                <Settings /> Admin
+              </a>
+            )}
           </nav>
           <div className="nav-account">
             <span className="avatar" aria-hidden="true">
@@ -52,7 +58,11 @@ export function Workspace({ user, logout }: { user: Account; logout: () => void 
         </div>
       </header>
       <main key={path} className="shell">
-        {view === 'leaderboard' ? (
+        {view === 'admin' && !user.is_admin ? (
+          <Problem message="Administrator access required. Sign in with an approved account." />
+        ) : view === 'admin' ? (
+          <Admin />
+        ) : view === 'leaderboard' ? (
           <Leaderboard />
         ) : view === 'replays' ? (
           <HistoryView />
