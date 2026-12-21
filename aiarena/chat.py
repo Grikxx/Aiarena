@@ -16,6 +16,7 @@ from aiarena.native_chat import (
     anthropic_body,
     gemini_body,
 )
+from aiarena.provider_errors import Failure, ModelError, ProviderError
 
 LOCAL_CHAT = "http://127.0.0.1:11434/api/chat"
 OPENAI_CHAT = "https://api.openai.com/v1/chat/completions"
@@ -28,10 +29,6 @@ ENDPOINTS = {
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
 }
 MAX_RESPONSE_BYTES = 65_536
-
-
-class ModelError(Exception):
-    """Never include request data, credentials or upstream error text."""
 
 
 def payload(spec: Inference, request: Request) -> bytes:
@@ -70,7 +67,7 @@ def payload(spec: Inference, request: Request) -> bytes:
     data = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
     # Allow for message framing. The ledger reserves the full input limit each time.
     if len(data) > MAX_INPUT - 1024:
-        raise ModelError
+        raise ProviderError(Failure.INPUT)
     return data
 
 
@@ -106,6 +103,9 @@ def parse_reply(spec: Inference, data: bytes) -> Reply:
     try:
         obj = read_object(data.decode())
         if spec.provider == "gemini":
+            feedback = obj.get("promptFeedback")
+            if isinstance(feedback, dict) and feedback.get("blockReason"):
+                raise ProviderError(Failure.FILTER)
             text, inputs, outputs = GeminiResponse.model_validate(obj).extract()
         elif spec.provider == "anthropic":
             text, inputs, outputs = AnthropicResponse.model_validate(obj).extract()
@@ -119,9 +119,9 @@ def parse_reply(spec: Inference, data: bytes) -> Reply:
             choice = remote.choices[0]
             text = choice.message.content if choice.finish_reason == "stop" else ""
     except ValueError, RecursionError:
-        raise ModelError from None
+        raise ProviderError(Failure.RESPONSE) from None
     if not (0 < inputs <= MAX_INPUT and 0 <= outputs <= MAX_OUTPUT):
-        raise ModelError
+        raise ProviderError(Failure.RESPONSE)
     # Truncated or refused output still consumed tokens. Never dispatch it as a tool.
     usage = Usage(
         input_tokens=inputs, output_tokens=outputs, cost_micros=spec.cost(inputs, outputs)

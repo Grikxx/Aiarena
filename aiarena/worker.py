@@ -13,15 +13,8 @@ from aiarena.arena.model import Provider
 from aiarena.chat import ModelError
 from aiarena.config import settings
 from aiarena.db import connect
-from aiarena.providers import (
-    AccessDenied,
-    CloudModelMissing,
-    OllamaMissing,
-    OllamaOffline,
-    OllamaTimeout,
-    QuotaLimited,
-    for_match,
-)
+from aiarena.provider_errors import ProviderError
+from aiarena.providers import for_match
 from aiarena.spend import BudgetExceeded, CallLimitExceeded
 
 logger = logging.getLogger("aiarena.worker")
@@ -30,14 +23,18 @@ TERMINAL_ERRORS = {
     BudgetExceeded: "Model budget exhausted",
     CallLimitExceeded: "Model call limit reached",
     queue.ProviderUnavailable: "Model unavailable",
-    OllamaOffline: "Worker cannot reach Ollama",
-    OllamaMissing: "Model not installed in Ollama",
-    OllamaTimeout: "Ollama timed out",
-    AccessDenied: "Provider refused access. Check the API key and model permissions.",
-    CloudModelMissing: "Model unavailable at the provider. Check the model ID.",
-    QuotaLimited: "Provider rate limit or quota reached. Try later or use Scripted.",
-    ModelError: "Model request failed",
+    ModelError: "Model response could not be processed",
 }
+
+
+def model_failure(exc: Exception) -> str | None:
+    if isinstance(exc, ProviderError):
+        return exc.reason.value
+    if isinstance(exc, ExceptionGroup):
+        for cause in exc.exceptions:
+            if message := model_failure(cause):
+                return message
+    return next((msg for error, msg in TERMINAL_ERRORS.items() if isinstance(exc, error)), None)
 
 
 async def heartbeat(lease: queue.Lease) -> None:
@@ -93,12 +90,8 @@ def work_once(provider: Provider | None = None) -> bool:
             return True
         except Exception as exc:
             # MCP task groups can wrap provider failures during client shutdown.
-            for error, reason in TERMINAL_ERRORS.items():
-                if isinstance(exc, error) or (
-                    isinstance(exc, ExceptionGroup) and exc.subgroup(error)
-                ):
-                    queue.retry(lease, reason, terminal=True)
-                    break
+            if reason := model_failure(exc):
+                queue.retry(lease, reason, terminal=True)
             else:
                 logger.warning("Worker attempt failed (%s)", type(exc).__name__)
                 queue.retry(lease)

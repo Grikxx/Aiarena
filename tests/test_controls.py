@@ -447,3 +447,88 @@ def test_free_requests_do_not_escape_call_limit_or_retry_quotas(admin, monkeypat
     assert match["failure"].startswith("Provider rate limit")
     assert KEY not in str(match)
     assert match["charged_micros"] == 0 and match["model_calls"] == len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "detail", "prefix", "calls"),
+    [
+        (400, "API_KEY_INVALID", "The provider rejected this API key", 1),
+        (400, "FAILED_PRECONDITION billing", "The provider requires billing", 1),
+        (400, "INVALID_ARGUMENT", "The provider rejected the request", 1),
+        (404, "invalid", "Model unavailable at the provider", 1),
+        (503, "overloaded", "The model service is temporarily unavailable", 2),
+        (504, "", "The provider timed out", 1),
+        (200, "SAFETY", "The provider blocked this simulated example", 1),
+    ],
+)
+def test_gemini_diagnostics_are_bounded_and_do_not_echo_the_response(
+    admin, monkeypatch, status, detail, prefix, calls, caplog
+):
+    options = {
+        "free_tier": True,
+        "enabled": True,
+        "defender": {"model": "gemini-3.5-flash-lite"},
+    }
+    update(admin, options=options)
+    mid = enqueue(admin).json()["id"]
+    observed = []
+
+    async def respond(transport, request):
+        observed.append(request)
+        error = {"error": detail + KEY, "promptFeedback": {"blockReason": detail}}
+        return httpx2.Response(status, json=error)
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr("aiarena.providers.consume", lambda *args: 0)
+    assert work_once()
+    match = admin.get("/api/matches/" + mid).json()
+    events = admin.get("/api/matches/" + mid + "/events").json()
+    assert match["failure"].startswith(prefix)
+    assert match["model_calls"] == len(observed) == calls
+    assert sum(e["kind"] == "provider_retry" for e in events) == calls - 1
+    assert KEY not in str(match) + str(events) + caplog.text
+
+
+def test_free_retry_recovers_and_keeps_the_same_attempt(admin, monkeypatch):
+    update(
+        admin,
+        options={
+            "free_tier": True,
+            "enabled": True,
+            "defender": {"model": "gemini-3.5-flash-lite"},
+        },
+    )
+    mid = enqueue(admin).json()["id"]
+    bodies = []
+
+    async def respond(transport, request):
+        bodies.append(request.content)
+        if len(bodies) == 1:
+            return httpx2.Response(503)
+        result = envelope("gemini", '{"answer":"Done"}')
+        result["candidates"][0]["content"].pop("role")
+        result["candidates"][0]["content"]["parts"].insert(0, {"thoughtSignature": "ignored"})
+        return httpx2.Response(200, json=result)
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr("aiarena.providers.consume", lambda *args: 0)
+    assert work_once()
+    match = admin.get("/api/matches/" + mid).json()
+    assert match["status"] == "completed" and match["tries"] == 1
+    assert match["model_calls"] == len(bodies) == 13
+    assert bodies[0] == bodies[1] and match["charged_micros"] == 0
+
+
+def test_paid_outage_keeps_the_hold_without_automatic_retry(admin, monkeypatch):
+    update(admin)
+    limits(admin)
+    mid = enqueue(admin).json()["id"]
+
+    async def respond(transport, request):
+        return httpx2.Response(503)
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
+    assert work_once()
+    match = admin.get("/api/matches/" + mid).json()
+    assert match["model_calls"] == 1 and match["charged_micros"] > 0
+    assert match["failure"].startswith("The model service is temporarily unavailable")

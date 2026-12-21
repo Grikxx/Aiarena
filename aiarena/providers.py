@@ -14,42 +14,18 @@ from aiarena.chat import (
     ENDPOINTS,
     LOCAL_CHAT,
     MAX_RESPONSE_BYTES,
-    ModelError,
     parse_reply,
     payload,
 )
 from aiarena.config import settings
 from aiarena.db import connect
 from aiarena.inference import Inference
+from aiarena.provider_errors import Failure, ProviderError, http_failure
 from aiarena.rate import consume
 
 
-class OllamaOffline(ModelError):
-    pass
-
-
-class OllamaMissing(ModelError):
-    pass
-
-
-class OllamaTimeout(ModelError):
-    pass
-
-
-class QuotaLimited(ModelError):
-    pass
-
-
-class AccessDenied(ModelError):
-    pass
-
-
-class CloudModelMissing(ModelError):
-    pass
-
-
 async def pace_free_calls(provider: str) -> None:
-    # Multiple players and workers share one project quota. Never retry a dispatched call.
+    # Multiple players and workers share one project quota. Pace every dispatch including a retry.
     while wait := await asyncio.to_thread(consume, f"free:{provider}", 1, 1 / 6):
         await asyncio.sleep(wait)
 
@@ -60,30 +36,36 @@ async def _post(client: httpx2.AsyncClient, url: str, data: bytes) -> bytes:
             asyncio.timeout(settings().model_timeout_seconds),
             client.stream("POST", url, content=data) as response,
         ):
-            if url == LOCAL_CHAT and response.status_code == 404:
-                raise OllamaMissing
-            if response.status_code == 429:
-                raise QuotaLimited
-            if response.status_code in (401, 403):
-                raise AccessDenied
-            if response.status_code == 404:
-                raise CloudModelMissing
-            encoding = response.headers.get("content-encoding", "identity")
-            if response.status_code != 200 or encoding.lower() != "identity":
-                raise ModelError
+            status = response.status_code
+            identity = (
+                response.headers.get("content-encoding", "identity").lower() == "identity"
+            )
+            if status != 200:
+                # Only recognise a few documented error codes. Never copy the error text.
+                prefix = bytearray()
+                if identity and status == 400:
+                    async for chunk in response.aiter_bytes():
+                        prefix.extend(chunk[: 4096 - len(prefix)])
+                        if len(prefix) == 4096:
+                            break
+                raise ProviderError(
+                    http_failure(status, local=url == LOCAL_CHAT, body=bytes(prefix))
+                )
+            if not identity:
+                raise ProviderError(Failure.ENCODING)
             content = bytearray()
             async for chunk in response.aiter_bytes():
                 if len(content) + len(chunk) > MAX_RESPONSE_BYTES:
-                    raise ModelError
+                    raise ProviderError(Failure.OVERSIZE)
                 content.extend(chunk)
             return bytes(content)
     except (TimeoutError, httpx2.HTTPError) as exc:
+        timeout = isinstance(exc, (TimeoutError, httpx2.TimeoutException))
         if url == LOCAL_CHAT:
-            if isinstance(exc, (TimeoutError, httpx2.TimeoutException)):
-                raise OllamaTimeout from None
-            if isinstance(exc, httpx2.ConnectError):
-                raise OllamaOffline from None
-        raise ModelError from None
+            reason = Failure.LOCAL_TIMEOUT if timeout else Failure.LOCAL_OFFLINE
+        else:
+            reason = Failure.TIMEOUT if timeout else Failure.NETWORK
+        raise ProviderError(reason) from None
 
 
 @dataclass(frozen=True)
@@ -98,13 +80,20 @@ class ChatProvider:
             raise queue.ProviderUnavailable
         data = payload(spec, request)
         url = ENDPOINTS[spec.provider].format(model=spec.model)
-        if spec.free_tier:
-            await pace_free_calls(spec.provider)
-        charge = await asyncio.to_thread(spend.reserve, self.lease, spec.maximum)
-        response = await _post(self.client, url, data)
+        for attempt in range(2):
+            if spec.free_tier:
+                await pace_free_calls(spec.provider)
+            charge = await asyncio.to_thread(spend.reserve, self.lease, spec.maximum)
+            try:
+                response = await _post(self.client, url, data)
+                break
+            except ProviderError as exc:
+                if not spec.free_tier or attempt or exc.reason != Failure.BUSY:
+                    raise
+                await asyncio.to_thread(queue.provider_retry, self.lease, spec.provider)
         reply = parse_reply(spec, response)
         if self.key and self.key in reply.text:
-            raise ModelError
+            raise ProviderError(Failure.UNSAFE)
         if charge:
             await asyncio.to_thread(spend.settle, charge, reply.usage.cost_micros)
         return reply

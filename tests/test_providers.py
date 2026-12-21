@@ -184,7 +184,15 @@ def test_uncertain_bills_stay_reserved_without_retry_or_secret_leak(
     if fault == "error":
         assert row["failure"].startswith("Provider refused access")
     else:
-        assert row["failure"] == "Model request failed"
+        expected = {
+            "timeout": "The provider timed out",
+            "redirect": "The provider tried to redirect",
+            "oversize": "The model response exceeded",
+            "bad_json": "Provider returned an incomplete response",
+            "missing_usage": "Provider returned an incomplete response",
+            "echo": "The response could not be safely recorded",
+        }
+        assert row["failure"].startswith(expected[fault])
     assert row["status"] == "failed" and row["tries"] == len(enabled) == 1
     assert row["charged_micros"] == 2432
     with connect() as db:

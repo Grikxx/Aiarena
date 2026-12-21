@@ -25,17 +25,17 @@ def gemini_body(request: Request) -> dict:
 
 
 class Part(Envelope):
-    text: str
+    text: str = ""
     thought: bool = False
 
 
 class Content(Envelope):
-    role: Literal["model"]
-    parts: list[Part]
+    role: Literal["model"] = "model"
+    parts: list[Part] = Field(default_factory=list)
 
 
 class Candidate(Envelope):
-    finishReason: Literal["STOP", "MAX_TOKENS", "SAFETY", "RECITATION"]
+    finishReason: str = Field(min_length=1, max_length=64)
     content: Content | None = None
 
 

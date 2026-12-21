@@ -93,6 +93,7 @@ function TraceStep({ event }: { event: TraceEvent }) {
     tool_result: 'Tool result',
     attempt_finished: 'State check',
     match_failed: 'Match stopped',
+    provider_retry: 'Provider busy · retrying once within the call limit',
   }
   return (
     <li className={breach ? 'breach-step' : ''}>

@@ -242,6 +242,12 @@ export function ServiceForm({
                     ? 'Route to free models only. The model may vary by request.'
                     : 'Check this only for a free project with billing disabled. Aiarena cannot verify the plan. Paid accounts can incur charges.'}
                 </p>
+                {provider === 'gemini' && (
+                  <p className="small">
+                    Start with 3.5 Flash-Lite. Google limits 2.5 Flash-Lite to projects with prior
+                    access. If you see a model error, check availability in AI Studio.
+                  </p>
+                )}
                 <div className="row wrap">
                   <a className="text-button" href={links[0]} target="_blank" rel="noreferrer">
                     Get API key ↗

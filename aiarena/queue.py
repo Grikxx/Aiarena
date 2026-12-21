@@ -198,6 +198,12 @@ def check_lease(db, lease: Lease) -> None:
         raise LeaseLost
 
 
+def provider_retry(lease: Lease, provider: str) -> None:
+    with connect() as db:
+        check_lease(db, lease)
+        _append(db, lease.id, "provider_retry", {"provider": provider})
+
+
 def renew(lease: Lease) -> None:
     with connect() as db:
         check_lease(db, lease)
