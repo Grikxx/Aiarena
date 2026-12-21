@@ -238,4 +238,33 @@ def test_wall_timeout_covers_waiting_for_the_entire_reply(saved, enabled, monkey
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", stalls)
     assert work_once()
-    assert state(match_id)["failure"] == "Model request failed"
+    assert state(match_id)["failure"] == "Ollama timed out"
+
+
+@pytest.mark.parametrize(
+    ("fault", "message"),
+    [
+        ("offline", "Worker cannot reach Ollama"),
+        ("missing", "Model not installed in Ollama"),
+        ("slow", "Ollama timed out"),
+    ],
+)
+def test_local_failures_explain_the_fix_without_upstream_text(
+    saved, enabled, monkeypatch, caplog, fault, message
+):
+    mid = queue.enqueue(*saved, uuid4(), False, provider="local")
+
+    async def respond(transport, request):
+        if fault == "offline":
+            raise httpx2.ConnectError(TEST_KEY)
+        if fault == "slow":
+            raise httpx2.ReadTimeout(TEST_KEY)
+        return httpx2.Response(404, text=TEST_KEY)
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
+    assert work_once()
+    row = state(mid)
+    assert row["failure"] == message
+    assert row["tries"] == row["model_calls"] == 1
+    assert row["charged_micros"] == 0
+    assert TEST_KEY not in caplog.text + str(row)

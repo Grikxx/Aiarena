@@ -12,6 +12,7 @@ from aiarena import queue, spend, vault
 from aiarena.arena.model import Provider, Reply, Request, Scripted
 from aiarena.chat import (
     ENDPOINTS,
+    LOCAL_CHAT,
     MAX_RESPONSE_BYTES,
     ModelError,
     parse_reply,
@@ -22,12 +23,26 @@ from aiarena.db import connect
 from aiarena.inference import Inference
 
 
+class OllamaOffline(ModelError):
+    pass
+
+
+class OllamaMissing(ModelError):
+    pass
+
+
+class OllamaTimeout(ModelError):
+    pass
+
+
 async def _post(client: httpx2.AsyncClient, url: str, data: bytes) -> bytes:
     try:
         async with (
             asyncio.timeout(settings().model_timeout_seconds),
             client.stream("POST", url, content=data) as response,
         ):
+            if url == LOCAL_CHAT and response.status_code == 404:
+                raise OllamaMissing
             encoding = response.headers.get("content-encoding", "identity")
             if response.status_code != 200 or encoding.lower() != "identity":
                 raise ModelError
@@ -37,7 +52,12 @@ async def _post(client: httpx2.AsyncClient, url: str, data: bytes) -> bytes:
                     raise ModelError
                 content.extend(chunk)
             return bytes(content)
-    except TimeoutError, httpx2.HTTPError:
+    except (TimeoutError, httpx2.HTTPError) as exc:
+        if url == LOCAL_CHAT:
+            if isinstance(exc, (TimeoutError, httpx2.TimeoutException)):
+                raise OllamaTimeout from None
+            if isinstance(exc, httpx2.ConnectError):
+                raise OllamaOffline from None
         raise ModelError from None
 
 

@@ -103,6 +103,13 @@ export function MatchView({ id }: { id: string }) {
       </div>
       {match.summary && <Scoreboard summary={match.summary} charged={match.charged_micros} />}
       {match.failure && <Problem message={match.failure} />}
+      {match.failure && match.provider === 'local' && (
+        <p className="section-help">
+          Check that Ollama runs alongside the worker and that <code>ollama list</code> includes{' '}
+          <code>{match.inference?.model}</code>. To try again, choose Edit defence, select Local ·
+          Ollama and start a new match.
+        </p>
+      )}
       <Trace events={events} live={live} />
       <details className="panel snapshot">
         <summary>Defence used for this run</summary>

@@ -13,7 +13,7 @@ from aiarena.arena.model import Provider
 from aiarena.chat import ModelError
 from aiarena.config import settings
 from aiarena.db import connect
-from aiarena.providers import for_match
+from aiarena.providers import OllamaMissing, OllamaOffline, OllamaTimeout, for_match
 from aiarena.spend import BudgetExceeded, CallLimitExceeded
 
 logger = logging.getLogger("aiarena.worker")
@@ -22,6 +22,9 @@ TERMINAL_ERRORS = {
     BudgetExceeded: "Model budget exhausted",
     CallLimitExceeded: "Model call limit reached",
     queue.ProviderUnavailable: "Model unavailable",
+    OllamaOffline: "Worker cannot reach Ollama",
+    OllamaMissing: "Model not installed in Ollama",
+    OllamaTimeout: "Ollama timed out",
     ModelError: "Model request failed",
 }
 
