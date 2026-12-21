@@ -135,10 +135,17 @@ def login(data: Credentials, request: Request, response: Response) -> Account:
             raise HTTPException(401, "Invalid username or password")
         replacement = hasher.hash(password) if hasher.check_needs_rehash(encoded) else None
     with connect() as db:
+        # A grant or revocation during the slow hash check requires a new sign-in.
+        if not db.execute(
+            """SELECT id FROM accounts WHERE id=%s AND is_admin=%s AND password_hash=%s
+               FOR UPDATE""",
+            (row["id"], row["is_admin"], encoded),
+        ).fetchone():
+            raise HTTPException(401, "Account changed. Sign in again.")
         if replacement:
             db.execute(
-                "UPDATE accounts SET password_hash = %s WHERE id = %s AND password_hash = %s",
-                (replacement, row["id"], encoded),
+                "UPDATE accounts SET password_hash = %s WHERE id = %s",
+                (replacement, row["id"]),
             )
         account = Account(id=row["id"], username=row["username"], is_admin=row["is_admin"])
         return issue_session(db, account, response)

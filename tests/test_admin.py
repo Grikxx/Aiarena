@@ -1,6 +1,9 @@
 import secrets
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from argon2 import PasswordHasher
 from pydantic import SecretStr
 
 from aiarena import vault
@@ -69,3 +72,48 @@ def test_a_new_worker_cannot_silently_replace_the_only_decryption_key(monkeypatc
     monkeypatch.setenv("AIARENA_VAULT_PRIVATE_KEY", secrets.token_hex(32))
     with pytest.raises(vault.VaultUnavailable):
         vault.publish()
+
+
+def test_role_change_during_password_verification_requires_a_fresh_login(
+    client, credentials, monkeypatch
+):
+    assert client.post("/api/auth/register", json=credentials).status_code == 201
+    verify = PasswordHasher.verify
+
+    def grant_during_login(*args, **kwargs):
+        ok = verify(*args, **kwargs)
+        set_admin(credentials["username"], True)
+        return ok
+
+    monkeypatch.setattr(PasswordHasher, "verify", grant_during_login)
+    assert client.post("/api/auth/login", json=credentials).status_code == 401
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.post("/api/auth/login", json=credentials).json()["is_admin"]
+
+
+def test_worker_sees_first_key_saved_while_waiting_for_settings_lock(saved, monkeypatch):
+    monkeypatch.setenv("AIARENA_VAULT_PRIVATE_KEY", secrets.token_hex(32))
+    vault.publish()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with connect() as db:
+            previous = db.execute(
+                "SELECT worker_public_key FROM arena_controls FOR UPDATE"
+            ).fetchone()
+            monkeypatch.setenv("AIARENA_VAULT_PRIVATE_KEY", secrets.token_hex(32))
+            waiting = pool.submit(vault.publish)
+            end = time.monotonic() + 5
+            while not db.execute(
+                """SELECT 1 FROM pg_locks
+                   WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"""
+            ).fetchone():
+                assert time.monotonic() < end
+                time.sleep(0.02)
+            db.execute(
+                """INSERT INTO model_services(provider,options,sealed_key,revision,updated_by)
+                   VALUES ('openai','{}',%s,1,%s)""",
+                (b"first-ciphertext", saved[0]),
+            )
+        with pytest.raises(vault.VaultUnavailable):
+            waiting.result(timeout=5)
+    with connect() as db:
+        assert db.execute("SELECT worker_public_key FROM arena_controls").fetchone() == previous

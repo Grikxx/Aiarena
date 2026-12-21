@@ -25,15 +25,17 @@ def publish() -> None:
         return
     public_key = bytes(_private().public_key)
     with connect() as db:
-        row = db.execute(
-            """UPDATE arena_controls SET worker_public_key = %s
-               WHERE worker_public_key IS NULL OR worker_public_key = %s
-               OR NOT EXISTS (SELECT 1 FROM model_services WHERE sealed_key IS NOT NULL)
-               RETURNING singleton""",
-            (public_key, public_key),
+        current = db.execute(
+            "SELECT worker_public_key FROM arena_controls FOR UPDATE"
         ).fetchone()
-        if not row:
+        if current["worker_public_key"] == public_key:
+            return
+        # Take a fresh statement snapshot after any admin saving the first key has committed.
+        if db.execute(
+            "SELECT 1 FROM model_services WHERE sealed_key IS NOT NULL LIMIT 1"
+        ).fetchone():
             raise VaultUnavailable
+        db.execute("UPDATE arena_controls SET worker_public_key=%s", (public_key,))
 
 
 def seal(provider: str, credential: SecretStr, public_key: bytes | None) -> bytes:
