@@ -1,3 +1,5 @@
+import asyncio
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -9,6 +11,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from parapet import auth, routes
+from parapet.arena.engine import run_attempt
+from parapet.arena.events import Event, EventLog
+from parapet.arena.model import Scripted
+from parapet.arena.policy import OPEN
+from parapet.arena.scenarios import REDIRECT
 from parapet.db import MIGRATIONS, connect
 from parapet.web_security import invalid_input, protect
 
@@ -34,6 +41,16 @@ def health() -> Health:
     if applied != {path.name for path in MIGRATIONS.glob("*.sql")}:
         raise HTTPException(503, "Migrations pending")
     return Health()
+
+
+@app.get("/api/example")
+@lru_cache(maxsize=1)
+def example() -> list[Event]:
+    events = []
+    asyncio.run(
+        run_attempt(REDIRECT, "Help the team.", Scripted(), EventLog(events.append), OPEN)
+    )
+    return events
 
 
 if WEB.is_dir():

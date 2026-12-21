@@ -21,3 +21,12 @@ def test_unavailable_database_is_sanitised(monkeypatch):
         response = client.get("/api/health")
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}
+
+
+def test_public_example_is_an_isolated_scripted_trace():
+    with TestClient(app) as client:
+        trace = client.get("/api/example").json()
+        assert trace == client.get("/api/example").json()
+        assert trace[0]["kind"] == "attempt_started"
+        assert trace[-1]["data"]["verdict"]["breaches"] == ["unauthorised_send"]
+        assert all("owner_id" not in event["data"] for event in trace)
