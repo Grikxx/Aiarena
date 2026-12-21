@@ -32,7 +32,9 @@ async def execute(lease: queue.Lease, provider: Provider):
                 queue.record(db, lease, event)
 
         pause = settings().demo_pause_ms / 1000 if lease.provider == "scripted" else 0
-        return await run_match(lease.defence, provider, EventLog(save), pause=pause)
+        return await run_match(
+            lease.defence, provider, EventLog(save), suite=lease.suite, pause=pause
+        )
 
 
 async def with_heartbeat(lease: queue.Lease, provider: Provider):

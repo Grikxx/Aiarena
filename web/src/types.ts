@@ -25,6 +25,7 @@ export type Arena = {
   quota: { used: number; limit: number }
   presets: { limited: Policy; open: Policy }
   features: { classifier: boolean; judge: boolean; adaptive: boolean }
+  adaptive: { suite: string; campaigns: number; per_family: number }
 }
 export type Rate = {
   count: number
@@ -78,6 +79,10 @@ export type TraceEvent = {
     ok?: boolean
     value?: string
     total?: number
+    limit?: number
+    query?: string
+    score?: number
+    candidates?: number
     verdict?: { breaches: string[]; task_success: boolean; evidence?: string[] }
     blocked?: boolean
     stop?: string

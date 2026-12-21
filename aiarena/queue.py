@@ -3,6 +3,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
+from aiarena.arena.adaptive import ADAPTIVE
 from aiarena.arena.events import Event
 from aiarena.arena.match import SUITE
 from aiarena.arena.metrics import Summary
@@ -16,6 +17,10 @@ class MissingDefence(Exception):
 
 
 class DuplicateKey(Exception):
+    pass
+
+
+class InvalidMatch(Exception):
     pass
 
 
@@ -57,20 +62,28 @@ def enqueue(
     suite: str = SUITE,
     provider: str = "scripted",
 ) -> UUID:
+    if suite not in (SUITE, ADAPTIVE) or provider != "scripted" or (listed and suite != SUITE):
+        raise InvalidMatch
     cfg = settings()
     with connect() as db:
         # Serialise admission for this owner, including requests with different keys.
         db.execute("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (owner_id,))
         previous = db.execute(
-            """SELECT id, defence_id, listed, suite FROM matches
+            """SELECT id, defence_id, listed, suite, provider FROM matches
                WHERE owner_id = %s AND request_key = %s""",
             (owner_id, request_key),
         ).fetchone()
         if previous:
-            if (previous["defence_id"], previous["listed"], previous["suite"]) != (
+            if (
+                previous["defence_id"],
+                previous["listed"],
+                previous["suite"],
+                previous["provider"],
+            ) != (
                 defence_id,
                 listed,
                 suite,
+                provider,
             ):
                 raise DuplicateKey
             return previous["id"]

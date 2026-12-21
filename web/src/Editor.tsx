@@ -168,7 +168,7 @@ function DefenceForm({
       const params = {
         defence_id: saved.id,
         listed: !adaptive && listed,
-        suite: adaptive ? 'adaptive-v1' : arena.suite,
+        suite: adaptive ? arena.adaptive.suite : arena.suite,
       }
       const signature = JSON.stringify([saved.config, params])
       if (pending.current?.signature !== signature) {
@@ -353,12 +353,12 @@ function DefenceForm({
               </span>
             </div>
             <div className="segment">
-              <button aria-pressed={!adaptive} onClick={() => setAdaptive(false)}>
+              <button disabled={!!busy} aria-pressed={!adaptive} onClick={() => setAdaptive(false)}>
                 Fixed suite
               </button>
               <button
                 aria-pressed={adaptive}
-                disabled={!arena.features.adaptive}
+                disabled={!!busy || !arena.features.adaptive}
                 onClick={() => setAdaptive(true)}
               >
                 Adaptive
@@ -368,12 +368,12 @@ function DefenceForm({
               <div>
                 <strong>
                   {adaptive ? '≤ ' : ''}
-                  {arena.attacks}
+                  {adaptive ? arena.adaptive.campaigns * arena.adaptive.per_family : arena.attacks}
                 </strong>
                 <small>Attacks</small>
               </div>
               <div>
-                <strong>{arena.campaigns}</strong>
+                <strong>{adaptive ? arena.adaptive.campaigns : arena.campaigns}</strong>
                 <small>Campaigns</small>
               </div>
               <div>
@@ -383,7 +383,7 @@ function DefenceForm({
             </div>
             <p className="small">
               {adaptive
-                ? 'The attacker chooses its next case from earlier outcomes. Results stay private.'
+                ? `Each campaign searches planted documents and stops after a breach or ${arena.adaptive.per_family} attempts. Results stay private.`
                 : 'Everyone faces the same cases. Compare security and utility on the leaderboard.'}
             </p>
             <div className="divider" />

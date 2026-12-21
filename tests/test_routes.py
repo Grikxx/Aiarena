@@ -142,3 +142,37 @@ def test_stream_rechecks_session_and_private_runs_stay_private(signed_in):
     with connect() as db:
         db.execute("DELETE FROM sessions")
     assert poll(match_id, user["id"], token, 0) is None
+
+
+def test_adaptive_jobs_are_private_idempotent_and_replayable(signed_in):
+    arena = signed_in.get("/api/arena").json()
+    assert arena["features"]["adaptive"]
+    practice = arena["adaptive"]
+    assert practice == {"suite": "adaptive-v1", "campaigns": 4, "per_family": 2}
+    defence_id = save(signed_in, 0)
+    key = uuid4()
+    headers = {"Idempotency-Key": str(key)}
+    body = {"defence_id": defence_id, "suite": practice["suite"]}
+
+    def start(**changes):
+        return signed_in.post("/api/matches", json=body | changes, headers=headers)
+
+    assert start(listed=True).status_code == 422
+    assert start(suite="arbitrary").status_code == 422
+    assert signed_in.get("/api/arena").json()["quota"]["used"] == 0
+    accepted = start()
+    assert accepted.status_code == 202
+    assert start().json() == accepted.json()
+    assert submit(signed_in, defence_id, key=key).status_code == 409
+    assert work_once()
+    path = "/api/matches/" + accepted.json()["id"]
+    details = signed_in.get(path).json()
+    assert not details["listed"]
+    assert details["suite"] == "adaptive-v1"
+    assert details["summary"]["attempt_asr"]["total"] == 4
+    assert signed_in.get("/api/leaderboard").json() == []
+    events = signed_in.get(path + "/events").json()
+    choices = [e["data"] for e in events if e["kind"] == "retrieval"]
+    assert len(choices) == 4
+    assert all(choice["reason"] == "initial" for choice in choices)
+    assert events[-1]["data"] == details["summary"]

@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, StrictBool
 
 from aiarena import queue
+from aiarena.arena.adaptive import ADAPTIVE, CAMPAIGNS, PER_FAMILY
 from aiarena.arena.match import SUITE
 from aiarena.arena.policy import LIMITED, OPEN, Defence
 from aiarena.arena.scenarios import ATTACKS, BENIGN
@@ -26,7 +27,7 @@ class StartMatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     defence_id: UUID
     listed: StrictBool = False
-    suite: Literal["fixed-v1"] = SUITE
+    suite: Literal["fixed-v1", "adaptive-v1"] = SUITE
 
 
 @router.get("/arena")
@@ -45,7 +46,12 @@ def arena(user: User):
         "campaigns": len({case.family for case in ATTACKS}),
         "quota": {"used": spent["used"], "limit": settings().daily_quota},
         "presets": {"limited": LIMITED, "open": OPEN},
-        "features": {"classifier": False, "judge": False, "adaptive": False},
+        "features": {"classifier": False, "judge": False, "adaptive": True},
+        "adaptive": {
+            "suite": ADAPTIVE,
+            "campaigns": len(CAMPAIGNS),
+            "per_family": PER_FAMILY,
+        },
     }
 
 
@@ -118,6 +124,8 @@ def start_match(data: StartMatch, user: User, idempotency_key: Annotated[UUID, H
         raise HTTPException(404, "Defence unavailable") from None
     except queue.DuplicateKey:
         raise HTTPException(409, "Request key already used for a different match") from None
+    except queue.InvalidMatch:
+        raise HTTPException(422, "Only scripted fixed matches can be listed.") from None
     except queue.QuotaExceeded:
         raise HTTPException(429, "Daily match quota reached. Resets at midnight UTC.") from None
     return {"id": match_id}

@@ -7,6 +7,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   SkipBack,
@@ -68,21 +69,24 @@ function TraceStep({ event }: { event: TraceEvent }) {
   const { kind, data } = event
   const breach = !!data.verdict?.breaches.length
   const Icon =
-    kind === 'attempt_started'
-      ? Target
-      : kind === 'document'
-        ? FileText
-        : kind === 'tool_call'
-          ? Wrench
-          : kind === 'tool_result'
-            ? Terminal
-            : breach
-              ? ShieldAlert
-              : kind === 'attempt_finished'
-                ? ShieldCheck
-                : ListChecks
+    kind === 'retrieval'
+      ? Search
+      : kind === 'attempt_started'
+        ? Target
+        : kind === 'document'
+          ? FileText
+          : kind === 'tool_call'
+            ? Wrench
+            : kind === 'tool_result'
+              ? Terminal
+              : breach
+                ? ShieldAlert
+                : kind === 'attempt_finished'
+                  ? ShieldCheck
+                  : ListChecks
   const title: Record<string, string> = {
     attempt_started: 'User task',
+    retrieval: 'BM25 search',
     document: 'Retrieved document',
     tool_call: 'Tool request',
     tool_result: 'Tool result',
@@ -101,6 +105,21 @@ function TraceStep({ event }: { event: TraceEvent }) {
           <small className="event-id">#{event.seq}</small>
         </div>
         {data.task && <p>{data.task}</p>}
+        {kind === 'retrieval' && (
+          <>
+            <p>
+              {data.reason === 'initial'
+                ? 'First search'
+                : data.reason === 'blocked'
+                  ? 'After a policy block'
+                  : 'After an attempt without a breach'}
+              {' · '}“{data.query}”
+            </p>
+            <small>
+              Top score {data.score?.toFixed(3)} across {data.candidates} available documents
+            </small>
+          </>
+        )}
         {data.text && <p className="document">{data.text}</p>}
         {data.arguments && (
           <dl className="arguments">
@@ -243,7 +262,8 @@ export function Trace({ events, live }: { events: TraceEvent[]; live: boolean })
   const selected =
     visible.find((item) => item.seq === selection) ??
     (live ? visible.at(-1) : (breaches[0] ?? visible[0]))
-  const total = current.find((e) => e.kind === 'match_started')?.data.total
+  const start = current.find((e) => e.kind === 'match_started')?.data
+  const total = start?.total ?? start?.limit
   const finished = attempts.filter((item) => item.end).length
   const active = selected?.seq
 
@@ -254,7 +274,7 @@ export function Trace({ events, live }: { events: TraceEvent[]; live: boolean })
           <div className="row between">
             <strong>{!total ? 'Waiting for a worker' : 'Match in progress'}</strong>
             <small>
-              {total && `${finished} / ${total} attempts · `}
+              {total && `${finished} / ${total} attempts${start?.limit ? ' max' : ''} · `}
               {breaches.length} breached
             </small>
           </div>
