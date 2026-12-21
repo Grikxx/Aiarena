@@ -38,7 +38,7 @@ textarea.policy-box { background: #122d29; border-color: #173a35; border-radius:
 .policy-status { margin-top: 10px; color: var(--green); font-size: 12px }
 .policy-status .row { gap: 5px }
 .policy-status svg { width: 14px }
-.policy-status [role=alert] { color: var(--red) }
+.policy-status [role=alert] { color: var(--red); overflow-wrap: anywhere }
 .tag { display: inline-flex; gap: 7px; align-items: center; color: #12634f; background: #e8f6ef; border: 1px solid #d0ebdc; border-radius: 30px; font-size: 12px; padding: 4px 10px; font-weight: 550; max-width: 100%; overflow-wrap: anywhere }
 .tag::first-letter { text-transform: uppercase }
 .tag .signal { background: #17986b; flex-shrink: 0 }

@@ -29,6 +29,31 @@ test('sample replay returns keyboard focus to the button that opened it', async 
   }
 })
 
+test('long policy errors stay inside the editor across layout changes', async ({ page }) => {
+  await page.goto('/')
+  await enter(page, 'layout_' + randomUUID().slice(0, 8), randomUUID())
+  const field = 'field'.repeat(20)
+  await page.getByLabel('JSON tool policy').fill(JSON.stringify({ [field]: [] }))
+  await expect(page.getByRole('alert')).toContainText(field)
+  await expect(page.getByRole('button', { name: 'Save and run match' })).toBeDisabled()
+  for (const width of [375, 790, 791, 950, 951]) {
+    await page.setViewportSize({ width, height: 810 })
+    await expect
+      .poll(() =>
+        page.locator('.editor-grid').evaluate((grid) => {
+          const [editor, setup] = Array.from(grid.children, (item) => item.getBoundingClientRect())
+          return editor!.bottom <= setup!.top ? 'stacked' : 'columns'
+        }),
+      )
+      .toBe(width <= 790 ? 'stacked' : 'columns')
+    const overflow = await page
+      .locator('.policy-status')
+      .evaluate((row) => row.scrollWidth - row.clientWidth)
+    expect(overflow, `Policy error overflow at ${width}px`).toBeLessThanOrEqual(0)
+    await fits(page)
+  }
+})
+
 test('public replay, private defence, live match and sign-in', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -95,7 +120,7 @@ test('phone layout, opt-in listing and plain-text attack content', async ({ page
   await expect(page.getByText('Unauthorised write', { exact: true })).toBeVisible()
   await fits(page)
 
-  const marker = '<img id="injected" src="invalid"> & <b>read literally</b>'
+  const marker = '<img id="injected" src="invalid"> &\n<b>read  literally</b>'
   await page.route('**/api/matches/*/events', async (route) => {
     const response = await route.fetch()
     const events = await response.json()
@@ -105,7 +130,10 @@ test('phone layout, opt-in listing and plain-text attack content', async ({ page
     await route.fulfill({ response, json: events })
   })
   await page.reload()
-  await expect(page.locator('.document')).toHaveText(marker)
+  const documentText = page.locator('.timeline .document')
+  await expect(documentText).toBeVisible()
+  await expect(documentText).toHaveJSProperty('textContent', marker)
+  await expect(documentText.locator('*')).toHaveCount(0)
   await expect(page.locator('#injected')).toHaveCount(0)
   await fits(page)
   await page.getByRole('link', { name: 'Leaderboard' }).click()
