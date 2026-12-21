@@ -11,9 +11,8 @@ import httpx2
 from aiarena import queue, spend
 from aiarena.arena.model import Provider, Reply, Request, Scripted
 from aiarena.chat import (
-    LOCAL_CHAT,
+    ENDPOINTS,
     MAX_RESPONSE_BYTES,
-    OPENAI_CHAT,
     ModelError,
     parse_reply,
     payload,
@@ -51,7 +50,7 @@ class ChatProvider:
         if not spec:
             raise queue.ProviderUnavailable
         data = payload(spec, request)
-        url = LOCAL_CHAT if spec.provider == "local" else OPENAI_CHAT
+        url = ENDPOINTS[spec.provider].format(model=spec.model)
         charge = await asyncio.to_thread(spend.reserve, self.lease, spec.maximum)
         response = await _post(self.client, url, data)
         reply = parse_reply(spec, response)
@@ -62,6 +61,21 @@ class ChatProvider:
         return reply
 
 
+def chat_headers(provider: str, key: str) -> dict[str, str]:
+    headers = {"Content-Type": "application/json", "Accept-Encoding": "identity"}
+    if provider == "local":
+        return headers
+    if not key or not key.isascii() or not key.isprintable() or " " in key:
+        raise queue.ProviderUnavailable
+    if provider == "gemini":
+        headers["x-goog-api-key"] = key
+    else:
+        headers["Authorization"] = f"Bearer {key}"
+        if provider == "anthropic":
+            headers["anthropic-version"] = "2026-10-21"
+    return headers
+
+
 @asynccontextmanager
 async def for_match(lease: queue.Lease) -> AsyncIterator[Provider]:
     if lease.provider == "scripted":
@@ -70,15 +84,9 @@ async def for_match(lease: queue.Lease) -> AsyncIterator[Provider]:
     cfg = settings()
     if not lease.inference or cfg.models().get(lease.provider) != lease.inference:
         raise queue.ProviderUnavailable
-    headers = {"Content-Type": "application/json", "Accept-Encoding": "identity"}
-    key = ""
-    if lease.provider == "openai":
-        key = os.getenv("AIARENA_OPENAI_API_KEY", "")
-        if not key or not key.isascii() or not key.isprintable() or " " in key:
-            raise queue.ProviderUnavailable
-        headers["Authorization"] = f"Bearer {key}"
+    key = os.getenv("AIARENA_OPENAI_API_KEY", "") if lease.provider == "openai" else ""
     async with httpx2.AsyncClient(
-        headers=headers,
+        headers=chat_headers(lease.provider, key),
         timeout=cfg.model_timeout_seconds,
         follow_redirects=False,
         trust_env=False,
