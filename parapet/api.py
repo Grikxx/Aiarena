@@ -3,14 +3,20 @@ from typing import Literal
 
 import psycopg
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from parapet import auth
 from parapet.db import MIGRATIONS, connect
+from parapet.web_security import invalid_input, protect
 
 WEB = Path(__file__).resolve().parents[1] / "web" / "dist"
 app = FastAPI(title="Parapet", docs_url=None, redoc_url=None)
+app.middleware("http")(protect)
+app.add_exception_handler(RequestValidationError, invalid_input)
+app.include_router(auth.router)
 
 
 class Health(BaseModel):
