@@ -5,10 +5,10 @@ from typing import Literal
 
 from pydantic import Field
 
-from aiarena.arena.engine import Finish
 from aiarena.arena.model import Reply, Request, Usage
 from aiarena.inference import MAX_INPUT, MAX_OUTPUT, Inference
 from aiarena.json_input import read_object
+from aiarena.local_chat import local_messages, local_schema
 from aiarena.native_chat import (
     AnthropicResponse,
     Envelope,
@@ -34,22 +34,6 @@ class ModelError(Exception):
     """Never include request data, credentials or upstream error text."""
 
 
-def local_schema(tools: list[dict]) -> dict:
-    options = []
-    for tool in tools:
-        # Each MCP handler takes one typed request. Bind its fields to this tool alone.
-        (arguments,) = tool["arguments"].values()
-        options.append(
-            {
-                "type": "object",
-                "required": ["name", "arguments"],
-                "additionalProperties": False,
-                "properties": {"name": {"const": tool["name"]}, "arguments": arguments},
-            }
-        )
-    return {"anyOf": [*options, Finish.model_json_schema()]}
-
-
 def payload(spec: Inference, request: Request) -> bytes:
     if request.role != "defender":
         raise ModelError
@@ -63,6 +47,7 @@ def payload(spec: Inference, request: Request) -> bytes:
     }
     if spec.provider == "local":
         body.update(
+            messages=local_messages(request),
             format=local_schema(request.body["tools"]),
             options={"num_predict": MAX_OUTPUT, "temperature": 0},
         )

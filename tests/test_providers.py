@@ -32,8 +32,15 @@ def enabled(monkeypatch):
 
     async def response(request):
         body = json.loads(await request.aread())
-        order = json.loads(body["messages"][1]["content"])
-        decision = order["work_order"]["lookup"] if not order["history"] else {"answer": "Done"}
+        content = body["messages"][1]["content"]
+        decision = {"answer": "Done"}
+        if str(request.url) == LOCAL_CHAT:
+            if len(body["messages"]) == 2:
+                decision = json.loads(content.splitlines()[0])["lookup"]
+        else:
+            order = json.loads(content)
+            if not order["history"]:
+                decision = order["work_order"]["lookup"]
         message = {"role": "assistant", "content": json.dumps(decision)}
         if str(request.url) == LOCAL_CHAT:
             data = {

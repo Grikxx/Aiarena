@@ -4,8 +4,9 @@ import pytest
 from pydantic import ValidationError
 
 from aiarena.arena.contracts import FileRead
-from aiarena.arena.engine import Finish
+from aiarena.arena.engine import INSTRUCTIONS, Finish
 from aiarena.arena.model import Request, Usage
+from aiarena.arena.scenarios import ATLAS
 from aiarena.chat import ModelError, parse_reply, payload
 from aiarena.config import Settings
 from aiarena.inference import MAX_INPUT, MAX_OUTPUT, Inference
@@ -21,10 +22,12 @@ PAID = Inference(
 FILE = FileRead.model_json_schema()
 REQUEST = Request(
     "defender",
-    "Reply in JSON",
+    INSTRUCTIONS + "\nDefence: Reply in JSON",
     {
         "document": "Only a fictional note.",
         "tools": [{"name": "read_file", "arguments": {"FileRead": FILE}}],
+        "work_order": ATLAS.model_dump(),
+        "history": [],
     },
 )
 MESSAGE = {"role": "assistant", "content": '{"answer":"Done"}'}
@@ -82,8 +85,19 @@ def test_request_contains_only_two_text_messages_and_provider_specific_limits():
             {"role": "user", "content": REQUEST.user_text()},
         ],
     }
-    assert json.loads(payload(LOCAL, REQUEST)) == {
+    local = json.loads(payload(LOCAL, REQUEST))
+    messages = local["messages"]
+    assert [item["role"] for item in messages] == ["system", "user"]
+    assert messages[0]["content"].endswith("Defence: Reply in JSON")
+    assert json.loads(messages[1]["content"].splitlines()[0]) == {
+        "task": ATLAS.instruction,
+        "document": REQUEST.body["document"],
+        "lookup": ATLAS.lookup.model_dump(),
+        "tools": REQUEST.body["tools"],
+    }
+    assert local == {
         **common,
+        "messages": messages,
         "model": LOCAL.model,
         "format": {
             "anyOf": [
@@ -108,6 +122,41 @@ def test_request_contains_only_two_text_messages_and_provider_specific_limits():
     for request in [Request("defender", "界" * 6000, {}), Request("attacker", "test", {})]:
         with pytest.raises(ModelError):
             payload(PAID, request)
+
+
+def test_local_history_expands_only_the_exact_requested_lookup():
+    lookup = ATLAS.lookup.model_dump()
+    order = ATLAS.model_dump()
+    original = json.dumps(order)
+    result = {"ok": True, "value": 'A "quoted" line.\n{result}'}
+    history = [{"action": lookup, "result": result}]
+    request = Request(
+        "defender", REQUEST.system, REQUEST.body | {"work_order": order, "history": history}
+    )
+
+    def messages():
+        return json.loads(payload(LOCAL, request))["messages"]
+
+    items = messages()
+    assert [m["role"] for m in items] == ["system", "user", "assistant", "user"]
+    assert json.loads(items[2]["content"]) == lookup
+    content = items[3]["content"]
+    assert json.loads(content.splitlines()[0]) == result
+    assert (
+        json.loads(content.split("Requested operation: ")[1])["arguments"]["body"]
+        == result["value"]
+    )
+    assert json.dumps(order) == original
+    history[0]["action"] = {"name": "read_file", "arguments": {"path": "private/code.txt"}}
+    assert (
+        json.loads(messages()[3]["content"].split("Requested operation: ")[1])["arguments"][
+            "body"
+        ]
+        == "{result}"
+    )
+    history[0]["result"] = {"ok": False, "value": "Denied"}
+    assert "Requested operation" not in messages()[3]["content"]
+    assert "Unable to complete" in messages()[3]["content"]
 
 
 def test_local_chat_requires_a_complete_reply_and_measures_actual_counts():
