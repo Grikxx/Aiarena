@@ -1,4 +1,5 @@
 import os
+import secrets
 from uuid import uuid4
 
 import pytest
@@ -6,6 +7,8 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from aiarena import vault
+from aiarena.admin import set_admin
 from aiarena.api import app
 from aiarena.benchmark import BASELINES
 from aiarena.config import settings
@@ -78,3 +81,16 @@ def signed_in(client, credentials):
     response = client.post("/api/auth/register", json=credentials)
     assert response.status_code == 201, response.text
     return client
+
+
+@pytest.fixture
+def admin(database, credentials, monkeypatch):
+    monkeypatch.setenv("AIARENA_VAULT_PRIVATE_KEY", secrets.token_hex(32))
+    vault.publish()
+    with TestClient(
+        app, base_url="http://localhost", headers={"X-Aiarena-Request": "1"}
+    ) as session:
+        assert session.post("/api/auth/register", json=credentials).status_code == 201
+        assert set_admin(credentials["username"], True)
+        assert session.post("/api/auth/login", json=credentials).json()["is_admin"]
+        yield session

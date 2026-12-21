@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import httpx2
 
-from aiarena import queue, spend
+from aiarena import queue, spend, vault
 from aiarena.arena.model import Provider, Reply, Request, Scripted
 from aiarena.chat import (
     ENDPOINTS,
@@ -18,6 +18,8 @@ from aiarena.chat import (
     payload,
 )
 from aiarena.config import settings
+from aiarena.db import connect
+from aiarena.inference import Inference
 
 
 async def _post(client: httpx2.AsyncClient, url: str, data: bytes) -> bytes:
@@ -76,18 +78,35 @@ def chat_headers(provider: str, key: str) -> dict[str, str]:
     return headers
 
 
+def credential(spec: Inference) -> str:
+    if spec.provider == "local":
+        return ""
+    if spec.revision == 0 and spec.provider == "openai":
+        return os.getenv("AIARENA_OPENAI_API_KEY", "")
+    with connect() as db:
+        row = db.execute(
+            "SELECT sealed_key FROM model_services WHERE provider=%s AND revision=%s",
+            (spec.provider, spec.revision),
+        ).fetchone()
+    if not row or not row["sealed_key"]:
+        raise queue.ProviderUnavailable
+    try:
+        return vault.unseal(spec.provider, row["sealed_key"])
+    except vault.VaultUnavailable:
+        raise queue.ProviderUnavailable from None
+
+
 @asynccontextmanager
 async def for_match(lease: queue.Lease) -> AsyncIterator[Provider]:
     if lease.provider == "scripted":
         yield Scripted()
         return
-    cfg = settings()
-    if not lease.inference or cfg.models().get(lease.provider) != lease.inference:
+    if not lease.inference or lease.provider != lease.inference.provider:
         raise queue.ProviderUnavailable
-    key = os.getenv("AIARENA_OPENAI_API_KEY", "") if lease.provider == "openai" else ""
+    key = await asyncio.to_thread(credential, lease.inference)
     async with httpx2.AsyncClient(
         headers=chat_headers(lease.provider, key),
-        timeout=cfg.model_timeout_seconds,
+        timeout=settings().model_timeout_seconds,
         follow_redirects=False,
         trust_env=False,
     ) as client:

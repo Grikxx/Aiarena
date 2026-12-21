@@ -1,8 +1,8 @@
 from uuid import UUID
 
-from aiarena.config import settings
+from aiarena.catalog import catalog
 from aiarena.db import connect
-from aiarena.queue import Lease, check_lease
+from aiarena.queue import Lease, ProviderUnavailable, check_lease
 
 
 class BudgetExceeded(Exception):
@@ -21,11 +21,21 @@ def reserve(lease: Lease, maximum: int) -> UUID | None:
         raise ValueError("A paid call requires a positive reservation")
     with connect() as db:
         check_lease(db, lease)
+        owner = db.execute(
+            """SELECT a.is_admin FROM matches m JOIN accounts a ON m.owner_id = a.id
+               WHERE m.id = %s FOR SHARE OF a""",
+            (lease.id,),
+        ).fetchone()
+        menu = catalog(db, lock=True)
+        limits = menu.limits
         if spec:
+            current = menu.available("defender", admin=owner["is_admin"]).get(spec.provider)
+            if current != spec.model_copy(update={"call_limit": limits.model_call_limit}):
+                raise ProviderUnavailable
             call = db.execute(
                 """UPDATE matches SET model_calls = model_calls + 1
                    WHERE id = %s AND model_calls < %s RETURNING id""",
-                (lease.id, spec.call_limit),
+                (lease.id, min(spec.call_limit, limits.model_call_limit)),
             ).fetchone()
             if call is None:
                 raise CallLimitExceeded
@@ -34,7 +44,7 @@ def reserve(lease: Lease, maximum: int) -> UUID | None:
         match = db.execute(
             """UPDATE matches SET charged_micros = charged_micros + %s
                WHERE id = %s AND charged_micros + %s <= least(budget_micros, %s) RETURNING id""",
-            (maximum, lease.id, maximum, settings().run_budget_micros),
+            (maximum, lease.id, maximum, limits.run_budget_micros),
         ).fetchone()
         if match is None:
             raise BudgetExceeded
@@ -45,7 +55,7 @@ def reserve(lease: Lease, maximum: int) -> UUID | None:
         daily = db.execute(
             """UPDATE daily_spend SET charged_micros = charged_micros + %s
                WHERE day = %s AND charged_micros + %s <= %s RETURNING day""",
-            (maximum, day, maximum, settings().daily_spend_micros),
+            (maximum, day, maximum, limits.daily_spend_micros),
         ).fetchone()
         if daily is None:
             raise BudgetExceeded

@@ -8,6 +8,7 @@ from aiarena.arena.events import Event
 from aiarena.arena.match import SUITE
 from aiarena.arena.metrics import Summary
 from aiarena.arena.policy import Defence
+from aiarena.catalog import catalog
 from aiarena.config import settings
 from aiarena.db import connect
 from aiarena.inference import Inference, ProviderName
@@ -75,7 +76,9 @@ def enqueue(
     cfg = settings()
     with connect() as db:
         # Serialise admission for this owner, including requests with different keys.
-        db.execute("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (owner_id,))
+        owner = db.execute(
+            "SELECT is_admin FROM accounts WHERE id = %s FOR UPDATE", (owner_id,)
+        ).fetchone()
         previous = db.execute(
             """SELECT id, defence_id, listed, suite, provider FROM matches
                WHERE owner_id = %s AND request_key = %s""",
@@ -95,9 +98,14 @@ def enqueue(
             ):
                 raise DuplicateKey
             return previous["id"]
-        inference = cfg.models().get(provider)
-        if provider != "scripted" and inference is None:
-            raise ProviderUnavailable
+        inference = None
+        budget = cfg.run_budget_micros
+        if provider != "scripted":
+            menu = catalog(db, lock=True)
+            inference = menu.available("defender", admin=owner["is_admin"]).get(provider)
+            if inference is None:
+                raise ProviderUnavailable
+            budget = menu.limits.run_budget_micros
         row = db.execute(
             "SELECT config FROM defences WHERE id = %s AND owner_id = %s",
             (defence_id, owner_id),
@@ -124,7 +132,7 @@ def enqueue(
                 Jsonb(row["config"]),
                 suite,
                 provider,
-                cfg.run_budget_micros,
+                budget,
                 Jsonb(inference.model_dump()) if inference else None,
             ),
         ).fetchone()["id"]

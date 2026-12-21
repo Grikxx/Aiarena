@@ -15,6 +15,7 @@ from aiarena.arena.match import SUITE
 from aiarena.arena.policy import LIMITED, OPEN, Defence
 from aiarena.arena.scenarios import ATTACKS, BENIGN
 from aiarena.auth import COOKIE, User, digest
+from aiarena.catalog import catalog
 from aiarena.config import settings
 from aiarena.db import connect
 from aiarena.inference import ProviderName
@@ -36,6 +37,7 @@ class StartMatch(BaseModel):
 def arena(user: User):
     cfg = settings()
     with connect() as db:
+        menu = catalog(db)
         spent = db.execute(
             """SELECT count(*) AS used FROM matches
                WHERE owner_id = %s AND created_at >= date_trunc('day',now(),'UTC')""",
@@ -43,8 +45,8 @@ def arena(user: User):
         ).fetchone()
     return {
         "provider": "scripted",
-        "models": cfg.models(),
-        "run_budget_micros": cfg.run_budget_micros,
+        "models": menu.available("defender", admin=user.is_admin),
+        "run_budget_micros": menu.limits.run_budget_micros,
         "suite": SUITE,
         "attacks": len(ATTACKS),
         "benign": len(BENIGN),

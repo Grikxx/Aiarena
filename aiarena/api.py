@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from aiarena import auth, routes
+from aiarena import admin_routes, auth, routes
 from aiarena.arena.engine import run_attempt
 from aiarena.arena.events import Event, EventLog
 from aiarena.arena.model import Scripted
@@ -24,6 +24,7 @@ app = FastAPI(title="Aiarena", docs_url=None, redoc_url=None)
 app.middleware("http")(protect)
 app.add_exception_handler(RequestValidationError, invalid_input)
 app.include_router(auth.router)
+app.include_router(admin_routes.router)
 app.include_router(routes.router)
 
 

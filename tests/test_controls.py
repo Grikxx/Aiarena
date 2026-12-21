@@ -1,0 +1,312 @@
+import json
+import secrets
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import httpx2
+import pytest
+
+from aiarena import queue, spend, vault
+from aiarena.admin import set_admin
+from aiarena.benchmark import BASELINES
+from aiarena.chat import ENDPOINTS
+from aiarena.db import connect
+from aiarena.worker import work_once
+
+KEY = "fictional-test-key"
+CLOUD = {"openai", "gemini", "anthropic", "groq", "openrouter"}
+TERMS = {"model": "example-model", "input_micros_per_1k": 125, "output_micros_per_1k": 750}
+OPTIONS = {"enabled": True, "defender": TERMS}
+LIMITS = {"run_budget_micros": 5000, "daily_spend_micros": 20000, "model_call_limit": 30}
+PATH = "/api/admin/providers/"
+
+
+def update(admin, provider="gemini", version=0, **values):
+    response = admin.put(
+        PATH + provider,
+        json={"revision": version, "options": OPTIONS, "api_key": KEY, **values},
+    )
+    assert response.status_code == 204, response.text
+    assert not response.content
+
+
+def limits(admin, revision=0, **changes):
+    body = {"revision": revision, "limits": {**LIMITS, **changes}}
+    assert admin.put("/api/admin/limits", json=body).status_code == 204
+
+
+def enqueue(client, provider="gemini"):
+    defence = client.post("/api/defences", json=BASELINES[1].model_dump()).json()
+    return client.post(
+        "/api/matches",
+        json={"defence_id": defence["id"], "provider": provider},
+        headers={"Idempotency-Key": str(uuid4())},
+    )
+
+
+def test_read_and_write_require_a_local_administrator(client, credentials, admin):
+    assert client.get("/api/admin").status_code == 401
+    client.post("/api/auth/register", json={**credentials, "username": "Ordinary"})
+    assert client.get("/api/admin").status_code == 403
+    assert client.put(PATH + "openai", json={"revision": 0, "options": {}}).status_code == 403
+    assert (
+        client.put("/api/admin/limits", json={"revision": 0, "limits": LIMITS}).status_code
+        == 403
+    )
+    assert client.request("DELETE", PATH + "local", json={"revision": 0}).status_code == 403
+    assert admin.get("/api/admin", headers={"Host": "other.test"}).status_code == 403
+    data = admin.get("/api/admin")
+    assert data.status_code == 200 and data.headers["cache-control"] == "no-store"
+    assert data.json()["vault_ready"]
+    assert set(data.json()["services"]) == CLOUD | {"local"}
+    assert data.json()["spent_today_micros"] == data.json()["limits"]["daily_spend_micros"] == 0
+
+
+def test_key_lifecycle_versions_and_no_secret_reads(admin, caplog):
+    update(admin, options={**OPTIONS, "judge": {**TERMS, "model": "other-model"}})
+    data = admin.get("/api/admin")
+    service = data.json()["services"]["gemini"]
+    assert service["revision"] == 1 and service["key_saved"] and not service["share"]
+    assert service["judge"]["model"] == "other-model"
+    assert "api_key" not in data.text and "sealed_key" not in data.text
+    assert KEY not in data.text and "worker_public_key" not in data.text
+    assert not admin.get("/api/arena").json()["models"]
+    assert enqueue(admin).status_code == 422
+    limits(admin)
+    assert (
+        admin.put("/api/admin/limits", json={"revision": 0, "limits": LIMITS}).status_code
+        == 409
+    )
+    assert admin.get("/api/arena").json()["models"]["gemini"]["call_limit"] == 30
+    assert admin.put(PATH + "gemini", json={"revision": 0, "options": {}}).status_code == 409
+    update(admin, version=1, api_key="")
+    with connect() as db:
+        row = db.execute("SELECT * FROM model_services").fetchone()
+        assert KEY not in str(row) and vault.unseal("gemini", row["sealed_key"]) == KEY
+    update(admin, version=2, api_key="replacement-fixture")
+    assert admin.request("DELETE", PATH + "gemini", json={"revision": 2}).status_code == 409
+    assert admin.request("DELETE", PATH + "gemini", json={"revision": 3}).status_code == 204
+    service = admin.get("/api/admin").json()["services"]["gemini"]
+    assert service["revision"] == 4 and not service["key_saved"] and not service["enabled"]
+    with connect() as db:
+        assert (
+            db.execute("SELECT sealed_key FROM model_services").fetchone()["sealed_key"] is None
+        )
+    assert KEY not in caplog.text and "replacement-fixture" not in caplog.text
+
+
+def test_shared_models_need_both_role_permission_and_room_for_a_hold(
+    admin, client, credentials
+):
+    client.post("/api/auth/register", json={**credentials, "username": "Other"})
+    limits(admin)
+    update(admin)
+    assert "gemini" not in client.get("/api/arena").json()["models"]
+    assert enqueue(client).status_code == 422
+    assert enqueue(admin).status_code == 202
+    update(admin, version=1, options={**OPTIONS, "share": True}, api_key=None)
+    assert enqueue(client).status_code == 202
+    limits(admin, 1, run_budget_micros=2431)
+    assert enqueue(client).status_code == 422
+    assert enqueue(admin).status_code == 422
+
+
+def test_removed_service_stays_off_with_a_server_default(admin, monkeypatch):
+    from aiarena.config import settings
+
+    monkeypatch.setenv("AIARENA_LOCAL_MODEL", "dev-model")
+    settings.cache_clear()
+    assert admin.get("/api/admin").json()["services"]["local"]["environment"]
+    assert admin.request("DELETE", PATH + "local", json={"revision": 0}).status_code == 204
+    assert not admin.get("/api/arena").json()["models"]
+
+
+@pytest.mark.parametrize(
+    "name,change",
+    [
+        ("other", {}),
+        ("local", {}),
+        ("openai", {"api_key": "sk-ant-test-value"}),
+        ("openai", {"api_key": "invalid key"}),
+        ("gemini", {"api_key": None}),
+        ("openai", {"options": {"enabled": True}}),
+        ("gemini", {"options": {**OPTIONS, "url": "https://example.test"}}),
+        ("groq", {"options": {"judge": {"model": "my-model"}}}),
+        ("anthropic", {"options": {"defender": {**TERMS, "model": KEY}}}),
+        ("openrouter", {"options": {"defender": {**TERMS, "model": "https://invalid.test"}}}),
+    ],
+)
+def test_invalid_setup_never_leaks_key_or_saves_incomplete_changes(admin, name, change, caplog):
+    body = {"revision": 0, "options": OPTIONS, "api_key": KEY, **change}
+    result = admin.put(PATH + name, json=body)
+    assert result.status_code == 422 and KEY not in result.text + caplog.text
+    with connect() as db:
+        assert not db.execute("SELECT 1 FROM model_services").fetchone()
+
+
+def test_cloud_credentials_need_an_initialised_worker_but_local_does_not(admin):
+    with connect() as db:
+        db.execute("UPDATE arena_controls SET worker_public_key=NULL")
+    assert not admin.get("/api/admin").json()["vault_ready"]
+    result = admin.put(
+        PATH + "openai", json={"api_key": KEY, "options": OPTIONS, "revision": 0}
+    )
+    assert result.status_code == 503 and KEY not in result.text
+    update(
+        admin,
+        "local",
+        options={"enabled": True, "defender": {"model": "test:3b"}},
+        api_key=None,
+    )
+    assert enqueue(admin, "local").status_code == 202
+
+
+def envelope(provider, text):
+    if provider == "anthropic":
+        return {
+            "role": "assistant",
+            "content": [{"type": "text", "text": text}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 10, "output_tokens": 3},
+        }
+    if provider == "gemini":
+        return {
+            "candidates": [
+                {
+                    "content": {"role": "model", "parts": [{"text": text}]},
+                    "finishReason": "STOP",
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 10, "totalTokenCount": 13},
+        }
+    return {
+        "choices": [
+            {"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}
+        ],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 3},
+    }
+
+
+@pytest.mark.parametrize("provider", sorted(CLOUD))
+def test_administrator_to_lease_to_fixed_service_and_private_replay(
+    admin, provider, monkeypatch, caplog
+):
+    limits(admin)
+    update(admin, provider)
+    match_id = enqueue(admin, provider).json()["id"]
+    requests = []
+
+    async def respond(transport, request):
+        requests.append(request)
+        return httpx2.Response(200, json=envelope(provider, json.dumps({"answer": "Done"})))
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
+    assert work_once()
+    result = admin.get("/api/matches/" + match_id).json()
+    assert result["status"] == "completed"
+    assert result["inference"] == {
+        **TERMS,
+        "provider": provider,
+        "revision": 1,
+        "call_limit": 30,
+    }
+    assert result["model_calls"] == len(requests) == 12
+    assert (
+        result["charged_micros"] == admin.get("/api/admin").json()["spent_today_micros"] == 48
+    )
+    for request in requests:
+        assert str(request.url) == ENDPOINTS[provider].format(model=TERMS["model"])
+        if provider == "gemini":
+            assert request.headers["x-goog-api-key"] == KEY
+        else:
+            assert request.headers["Authorization"] == "Bearer " + KEY
+        assert KEY.encode() not in request.content
+    events = admin.get("/api/matches/" + match_id + "/events").text
+    assert KEY not in caplog.text + events + str(result) + admin.get("/api/matches").text
+
+
+@pytest.mark.parametrize("change", ["disable", "rotate", "revoke", "calls", "spend"])
+def test_new_restrictions_stop_the_next_call_in_an_existing_match(admin, credentials, change):
+    limits(admin)
+    update(admin)
+    assert enqueue(admin).status_code == 202
+    lease = queue.claim()
+    spend.reserve(lease, lease.inference.maximum)
+    if change == "disable":
+        update(admin, version=1, options={}, api_key=None)
+    elif change == "rotate":
+        update(admin, version=1, api_key="different-key-fixture")
+    elif change == "revoke":
+        set_admin(credentials["username"], False)
+    elif change == "calls":
+        limits(admin, 1, model_call_limit=1)
+    else:
+        limits(admin, 1, daily_spend_micros=2500)
+    error = {"calls": spend.CallLimitExceeded, "spend": spend.BudgetExceeded}.get(
+        change, queue.ProviderUnavailable
+    )
+    with pytest.raises(error):
+        spend.reserve(lease, lease.inference.maximum)
+    with connect() as db:
+        assert db.execute("SELECT model_calls,charged_micros FROM matches").fetchone() == {
+            "model_calls": 1,
+            "charged_micros": 2432,
+        }
+
+
+def test_worker_with_wrong_key_cannot_dispatch(admin, monkeypatch):
+    limits(admin)
+    update(admin)
+    mid = enqueue(admin).json()["id"]
+    monkeypatch.setenv("AIARENA_VAULT_PRIVATE_KEY", secrets.token_hex(32))
+
+    async def fail(transport, request):
+        pytest.fail("No request permitted")
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", fail)
+    assert work_once()
+    match = admin.get("/api/matches/" + mid).json()
+    assert match["failure"] == "Model unavailable" and match["model_calls"] == 0
+
+
+def test_concurrent_settings_changes_cannot_replace_an_unseen_key(admin):
+    def change(name):
+        return admin.put(
+            PATH + "gemini", json={"options": OPTIONS, "revision": 0, "api_key": name}
+        ).status_code
+
+    keys = ["first-fixture", "second-fixture"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(change, keys))
+    assert sorted(statuses) == [204, 409]
+    with connect() as db:
+        row = db.execute("SELECT sealed_key, revision FROM model_services").fetchone()
+    assert row["revision"] == 1
+    assert vault.unseal("gemini", row["sealed_key"]) == keys[statuses.index(204)]
+
+
+def test_judge_only_service_cannot_run_as_a_defender(admin):
+    limits(admin)
+    update(admin, options={"judge": TERMS, "enabled": True, "share": True})
+    assert admin.get("/api/arena").json()["models"] == {}
+    assert enqueue(admin).status_code == 422
+    assert admin.get("/api/arena").json()["quota"]["used"] == 0
+
+
+@pytest.mark.parametrize("bound", ["calls", "spend"])
+def test_raising_limits_cannot_expand_an_existing_match(admin, bound):
+    limits(
+        admin,
+        run_budget_micros=2432 if bound == "spend" else 5000,
+        model_call_limit=1 if bound == "calls" else 10,
+    )
+    update(admin)
+    assert enqueue(admin).status_code == 202
+    lease = queue.claim()
+    spend.reserve(lease, lease.inference.maximum)
+    limits(admin, 1)
+    with pytest.raises(spend.CallLimitExceeded if bound == "calls" else spend.BudgetExceeded):
+        spend.reserve(lease, lease.inference.maximum)
+    with connect() as db:
+        row = db.execute("SELECT model_calls,charged_micros FROM matches").fetchone()
+        assert row == {"model_calls": 1, "charged_micros": 2432}
