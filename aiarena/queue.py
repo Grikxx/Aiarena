@@ -10,6 +10,7 @@ from aiarena.arena.metrics import Summary
 from aiarena.arena.policy import Defence
 from aiarena.config import settings
 from aiarena.db import connect
+from aiarena.inference import Inference, ProviderName
 
 
 class MissingDefence(Exception):
@@ -21,6 +22,10 @@ class DuplicateKey(Exception):
 
 
 class InvalidMatch(Exception):
+    pass
+
+
+class ProviderUnavailable(Exception):
     pass
 
 
@@ -39,7 +44,8 @@ class Lease:
     number: int
     defence: Defence
     suite: str
-    provider: str
+    provider: ProviderName
+    inference: Inference | None = None
 
 
 def _append(db, match_id: UUID, kind: str, data: dict) -> None:
@@ -60,9 +66,11 @@ def enqueue(
     request_key: UUID,
     listed: bool,
     suite: str = SUITE,
-    provider: str = "scripted",
+    provider: ProviderName = "scripted",
 ) -> UUID:
-    if suite not in (SUITE, ADAPTIVE) or provider != "scripted" or (listed and suite != SUITE):
+    if suite not in (SUITE, ADAPTIVE) or (
+        listed and (suite != SUITE or provider != "scripted")
+    ):
         raise InvalidMatch
     cfg = settings()
     with connect() as db:
@@ -87,6 +95,9 @@ def enqueue(
             ):
                 raise DuplicateKey
             return previous["id"]
+        inference = cfg.models().get(provider)
+        if provider != "scripted" and inference is None:
+            raise ProviderUnavailable
         row = db.execute(
             "SELECT config FROM defences WHERE id = %s AND owner_id = %s",
             (defence_id, owner_id),
@@ -102,8 +113,9 @@ def enqueue(
             raise QuotaExceeded
         match_id = db.execute(
             """INSERT INTO matches
-               (owner_id, defence_id, request_key, listed, snapshot, suite, provider, budget_micros)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+               (owner_id, defence_id, request_key, listed, snapshot, suite, provider,
+                budget_micros, inference)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
             (
                 owner_id,
                 defence_id,
@@ -113,6 +125,7 @@ def enqueue(
                 suite,
                 provider,
                 cfg.run_budget_micros,
+                Jsonb(inference.model_dump()) if inference else None,
             ),
         ).fetchone()["id"]
         _append(db, match_id, "queued", {"suite": suite, "provider": provider})
@@ -132,7 +145,7 @@ def claim() -> Lease | None:
     cfg = settings()
     with connect() as db:
         row = db.execute(
-            """SELECT id, snapshot, tries, suite, provider FROM matches
+            """SELECT id, snapshot, tries, suite, provider, inference FROM matches
                WHERE (status = 'queued' AND available_at <= now())
                   OR (status = 'running' AND lease_until <= now())
                ORDER BY available_at, created_at, id
@@ -157,6 +170,7 @@ def claim() -> Lease | None:
             Defence.model_validate(row["snapshot"]),
             row["suite"],
             row["provider"],
+            Inference.model_validate(row["inference"]) if row["inference"] else None,
         )
 
 

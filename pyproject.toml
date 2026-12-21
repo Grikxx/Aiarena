@@ -5,6 +5,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "argon2-cffi==25.1.0",
     "fastapi==0.168.3",
+    "httpx2==2.18.1",
     "mcp==2.4.0",
     "psycopg[binary]==3.3.10",
     "pydantic==2.14.4",
@@ -14,7 +15,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx2==2.18.1",
     "pytest==9.2.0",
     "ruff==0.17.8",
 ]

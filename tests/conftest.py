@@ -4,8 +4,10 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
+from psycopg.types.json import Jsonb
 
 from aiarena.api import app
+from aiarena.benchmark import BASELINES
 from aiarena.config import settings
 from aiarena.db import connect, migrate
 
@@ -28,10 +30,35 @@ def database(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def reset_settings():
+def reset_settings(monkeypatch):
+    # Developer credentials and model selections never apply to the test suite.
+    for name in (
+        "OPENAI_API_KEY",
+        "OPENAI_MODEL",
+        "LOCAL_MODEL",
+        "MODEL_CALL_LIMIT",
+        "RUN_BUDGET_MICROS",
+        "DAILY_SPEND_MICROS",
+        "OPENAI_INPUT_MICROS_PER_1K",
+        "OPENAI_OUTPUT_MICROS_PER_1K",
+    ):
+        monkeypatch.delenv("AIARENA_" + name, raising=False)
     settings.cache_clear()
     yield
     settings.cache_clear()
+
+
+@pytest.fixture
+def saved(database):
+    with connect() as db:
+        user = db.execute(
+            "INSERT INTO accounts (username,password_hash) VALUES ('test','unused') RETURNING id"
+        ).fetchone()["id"]
+        defence = db.execute(
+            "INSERT INTO defences(owner_id,config) VALUES (%s,%s) RETURNING id",
+            (user, Jsonb(BASELINES[1].model_dump())),
+        ).fetchone()["id"]
+    return user, defence
 
 
 @pytest.fixture

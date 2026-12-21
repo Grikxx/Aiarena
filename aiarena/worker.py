@@ -9,12 +9,21 @@ import psycopg
 from aiarena import queue
 from aiarena.arena.events import Event, EventLog
 from aiarena.arena.match import run_match
-from aiarena.arena.model import Provider, Scripted
+from aiarena.arena.model import Provider
+from aiarena.chat import ModelError
 from aiarena.config import settings
 from aiarena.db import connect
-from aiarena.spend import BudgetExceeded
+from aiarena.providers import for_match
+from aiarena.spend import BudgetExceeded, CallLimitExceeded
 
 logger = logging.getLogger("aiarena.worker")
+
+TERMINAL_ERRORS = {
+    BudgetExceeded: "Model budget exhausted",
+    CallLimitExceeded: "Model call limit reached",
+    queue.ProviderUnavailable: "Model unavailable",
+    ModelError: "Model request failed",
+}
 
 
 async def heartbeat(lease: queue.Lease) -> None:
@@ -51,21 +60,34 @@ async def with_heartbeat(lease: queue.Lease, provider: Provider):
         await asyncio.gather(work, beat, return_exceptions=True)
 
 
+async def run_job(lease: queue.Lease, scripted: Provider | None):
+    async with for_match(lease) as provider:
+        if scripted is not None and lease.provider == "scripted":
+            provider = scripted
+        return await with_heartbeat(lease, provider)
+
+
 def work_once(provider: Provider | None = None) -> bool:
     lease = queue.claim()
     if lease is None:
         return False
     with suppress(queue.LeaseLost):
         try:
-            summary = asyncio.run(with_heartbeat(lease, provider or Scripted()))
+            summary = asyncio.run(run_job(lease, provider))
             queue.complete(lease, summary)
         except queue.LeaseLost:
             return True
-        except BudgetExceeded:
-            queue.retry(lease, "Model budget exhausted", terminal=True)
         except Exception as exc:
-            logger.warning("Worker attempt failed (%s)", type(exc).__name__)
-            queue.retry(lease)
+            # MCP task groups can wrap provider failures during client shutdown.
+            for error, reason in TERMINAL_ERRORS.items():
+                if isinstance(exc, error) or (
+                    isinstance(exc, ExceptionGroup) and exc.subgroup(error)
+                ):
+                    queue.retry(lease, reason, terminal=True)
+                    break
+            else:
+                logger.warning("Worker attempt failed (%s)", type(exc).__name__)
+                queue.retry(lease)
     return True
 
 

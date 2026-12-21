@@ -13,19 +13,6 @@ from aiarena.spend import BudgetExceeded, reserve, settle
 from aiarena.worker import work_once
 
 
-@pytest.fixture
-def saved(database):
-    with connect() as db:
-        user = db.execute(
-            "INSERT INTO accounts (username,password_hash) VALUES ('test','unused') RETURNING id"
-        ).fetchone()["id"]
-        defence = db.execute(
-            "INSERT INTO defences(owner_id,config) VALUES (%s,%s) RETURNING id",
-            (user, Jsonb(BASELINES[1].model_dump())),
-        ).fetchone()["id"]
-    return user, defence
-
-
 def row(match_id):
     with connect() as db:
         return db.execute("SELECT * FROM matches WHERE id=%s", (match_id,)).fetchone()

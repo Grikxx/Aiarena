@@ -9,15 +9,32 @@ class BudgetExceeded(Exception):
     pass
 
 
-def reserve(lease: Lease, maximum: int) -> UUID:
-    if maximum <= 0:
+class CallLimitExceeded(Exception):
+    pass
+
+
+def reserve(lease: Lease, maximum: int) -> UUID | None:
+    spec = lease.inference
+    if spec and maximum != spec.maximum:
+        raise ValueError("Reservation does not match the saved tariff")
+    if maximum <= 0 and (not spec or spec.provider != "local"):
         raise ValueError("A paid call requires a positive reservation")
     with connect() as db:
         check_lease(db, lease)
+        if spec:
+            call = db.execute(
+                """UPDATE matches SET model_calls = model_calls + 1
+                   WHERE id = %s AND model_calls < %s RETURNING id""",
+                (lease.id, spec.call_limit),
+            ).fetchone()
+            if call is None:
+                raise CallLimitExceeded
+            if not maximum:
+                return None
         match = db.execute(
             """UPDATE matches SET charged_micros = charged_micros + %s
-               WHERE id = %s AND charged_micros + %s <= budget_micros RETURNING id""",
-            (maximum, lease.id, maximum),
+               WHERE id = %s AND charged_micros + %s <= least(budget_micros, %s) RETURNING id""",
+            (maximum, lease.id, maximum, settings().run_budget_micros),
         ).fetchone()
         if match is None:
             raise BudgetExceeded
